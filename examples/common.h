@@ -18,6 +18,28 @@ inline omni::Device parseDevice(const std::string& deviceStr) {
     throw std::invalid_argument("Unknown device: " + deviceStr + ". Use 'cpu', 'cuda' or 'blas'.");
 }
 
+inline omni::FType parseFType(const std::string& ftypeStr) {
+    if (ftypeStr == "fp32") return omni::FType::FP32;
+    if (ftypeStr == "fp16") return omni::FType::FP16;
+    if (ftypeStr == "q8_0") return omni::FType::Q8_0;
+    throw std::invalid_argument("Unknown ftype: " + ftypeStr + ". Use 'fp32', 'fp16' or 'q8_0'.");
+}
+
+// takes "--ftype <fp32|fp16|q8_0>" out of the arguments (anywhere after the program name); FP32 without it
+inline omni::FType takeFType(int& argc, char** argv) {
+    omni::FType ftype = omni::FType::FP32;
+    int kept = 1;
+    for (int i = 1; i < argc; i++) {
+        if (std::string(argv[i]) == "--ftype" && i + 1 < argc) {
+            ftype = parseFType(argv[++i]);
+            continue;
+        }
+        argv[kept++] = argv[i];
+    }
+    argc = kept;
+    return ftype;
+}
+
 // "text,image" -> { TEXT, IMAGE }
 inline std::vector<omni::Modality> parseModalities(const std::string& list) {
     std::vector<omni::Modality> modalities;

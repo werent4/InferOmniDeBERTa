@@ -45,6 +45,8 @@ public:
     int m_tokensPerStep;
     int m_blockSize;
     int m_descriptionBlockSize;
+    double m_threshold;             // with audio: the other slots of the block at least this confident are fixed in the same pass; < 0: none
+    double m_descriptionThreshold;  // the same without audio
     double m_repetitionPenalty;
     int m_repetitionWindow;
     int m_numCandidates;

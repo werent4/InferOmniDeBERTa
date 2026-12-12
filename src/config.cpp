@@ -51,6 +51,15 @@ std::shared_ptr<const AudioProcessorConfig> parseAudioProcessorConfig(cJSON* roo
     return cfg;
 }
 
+// a probability in (0, 1], or -1 when the key is absent or null (HF None)
+double parseOptionalThreshold(cJSON* root, const char* key) {
+    cJSON* item = cJSON_GetObjectItem(root, key);
+    if (!item || cJSON_IsNull(item)) return -1.0;
+    if (!cJSON_IsNumber(item) || !(item->valuedouble > 0.0 && item->valuedouble <= 1.0))
+        throw std::invalid_argument(std::string("Config: generation_config.json ") + key + " must be in (0, 1] or null");
+    return item->valuedouble;
+}
+
 std::shared_ptr<const GenerationConfig> parseGenerationConfig(cJSON* root) {
     auto cfg = std::make_shared<GenerationConfig>();
     cfg->m_maxNewTokens = JsonParser::getIntOptional(root, "max_new_tokens", -1, -1);
@@ -61,6 +70,8 @@ std::shared_ptr<const GenerationConfig> parseGenerationConfig(cJSON* root) {
     cfg->m_tokensPerStep = JsonParser::getInt(root, "tokens_per_step");
     cfg->m_blockSize = JsonParser::getInt(root, "block_size");
     cfg->m_descriptionBlockSize = JsonParser::getInt(root, "description_block_size");
+    cfg->m_threshold = parseOptionalThreshold(root, "threshold");
+    cfg->m_descriptionThreshold = parseOptionalThreshold(root, "description_threshold");
     cfg->m_repetitionPenalty = JsonParser::getDouble(root, "repetition_penalty");
     cfg->m_repetitionWindow = JsonParser::getInt(root, "repetition_window");
     cfg->m_numCandidates = JsonParser::getInt(root, "num_candidates");

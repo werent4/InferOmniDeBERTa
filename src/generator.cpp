@@ -157,11 +157,16 @@ void Generator::step(Row& row, const std::vector<const float*>& logits, size_t v
         best_prob[k] = (float)std::exp(values[pick]);
     }
 
-    // the most confident competing slots (stable: ties keep the slot order)
+    // the most confident competing slots (stable: ties keep the slot order); with a threshold (HF _pass), every other
+    // slot of the block at least that confident is fixed in the same pass
     std::vector<size_t> chosen(n_compete);
     std::iota(chosen.begin(), chosen.end(), 0);
     std::stable_sort(chosen.begin(), chosen.end(), [&](size_t a, size_t b) { return best_prob[a] > best_prob[b]; });
-    chosen.resize(std::min(chosen.size(), (size_t)m_config.m_tokensPerStep));
+    size_t n_chosen = std::min(chosen.size(), (size_t)m_config.m_tokensPerStep);
+    const double threshold = row.audio ? m_config.m_threshold : m_config.m_descriptionThreshold;
+    if (threshold > 0.0)
+        while (n_chosen < chosen.size() && best_prob[chosen[n_chosen]] >= threshold) n_chosen++;
+    chosen.resize(n_chosen);
     std::sort(chosen.begin(), chosen.end(), std::greater<size_t>()); // removals from the right first
 
     for (size_t k : chosen) {

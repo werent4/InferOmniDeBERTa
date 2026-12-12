@@ -2,12 +2,14 @@
 #include <iostream>
 
 int main(int argc, char* argv[]) {
+    const omni::FType ftype = takeFType(argc, argv);
     if (argc < 2) {
-        std::cerr << "Usage: describe_example <model_path> [device=cpu|cuda|blas] [modalities=text,image,audio]\n";
+        std::cerr << "Usage: describe_example <model_path> [device=cpu|cuda|blas] [modalities=text,image,audio] [--ftype fp32|fp16|q8_0]\n";
         return 1;
     }
 
     omni::Options options;
+    options.ftype = ftype;
     options.device = (argc >= 3) ? parseDevice(argv[2]) : omni::Device::CPU;
     options.modalities = (argc >= 4) ? parseModalities(argv[3]) : std::vector<omni::Modality>{};
 
