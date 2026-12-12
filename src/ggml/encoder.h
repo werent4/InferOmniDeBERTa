@@ -1,0 +1,80 @@
+#pragma once
+#include "omni_deberta.h"
+#include "types.h"
+#include <string>
+#include <vector>
+
+namespace omni {
+
+// HF OmniDebertaModel: embeddings (+ image / audio stems), the encoder layers with the modal experts
+class Encoder {
+public:
+    Encoder(
+        const std::string& model_path,
+        int image_token_id,
+        int audio_token_id,
+        bool modal_experts,
+        const std::vector<int>& expert_routed_token_ids,
+        int image_size,
+        int patch_size,
+        int num_channels,
+        const std::vector<int>& relative_2d_layers,
+        int relative_2d_stride,
+        int num_mel_bins,
+        const std::vector<Modality>& modalities
+    );
+    ~Encoder();
+
+    // modality ids, token mask, expert routing, media placeholder rows and 2-D indices of the batch
+    // (host side, uploaded in setInputs)
+    void prepare(const InferInput& input);
+
+    // the graph inputs ("input_ids", "attention_masks", omni_*) of the batch -> last_hidden_state [hidden, seq, batch]
+    ggml_tensor* build(ggml_context* ctx, int seq_len, int batch_size);
+
+    void allocateAndLoad(ggml_backend_t backend);
+    void setInputs(ggml_cgraph* gf, const InferInput& input);
+    size_t maxNodes() const { return OMNI_DEBERTA_MAX_NODES; }
+
+    // the decoder of the LM head (tied to the word embeddings)
+    ggml_tensor* wordEmbeddings() const { return m_model.tensors.at("embeddings.word_embeddings.weight"); }
+
+private:
+    void precomputeIndices(int seq_len);
+    // c2p gather indices of the 2-D positions of every sequence (HF get_positions_2d), from m_modalityIds
+    void computeGridIndices(int seq_len, int batch_size);
+    // pixel_values [n_images, channels, height, width] -> the values of every patch in (row, column, channel) order
+    std::vector<float> patchify(const std::vector<float>& pixel_values) const;
+
+    std::string m_path;
+    int m_imageTokenId;
+    int m_audioTokenId;
+    bool m_modalExperts;
+    std::vector<int> m_expertRoutedTokenIds;
+    int m_imageSize;
+    int m_patchSize;
+    int m_numChannels;
+    std::vector<int> m_relative2dLayers;
+    int m_relative2dStride;
+    int m_numMelBins;
+    omni_deberta_model m_model;
+
+    // relative position gather indices [seq, seq], cached per seq_len
+    std::vector<int32_t> m_c2pIdx;
+    std::vector<int32_t> m_p2cIdx; // only with p2c
+    int m_cached_seq = 0;
+
+    // the batch the graph is built for
+    std::vector<int32_t> m_modalityIds; // [seq * batch]
+    std::vector<float> m_tokenMask;     // [seq * batch]
+    omni_deberta_routing m_routing;
+    int m_nImages = 0;
+    int m_nClips = 0;
+    int m_nFrames = 0;                       // mel frames of the longest clip
+    std::vector<float> m_audioMask;          // [n_clips * frames after conv1], 1 for the real frames
+    std::vector<int32_t> m_audioTokenIndex;  // the real audio tokens in the stem output [clip tokens * n_clips]
+    std::vector<int32_t> m_embedIndex;       // [seq * batch], only with media: row in [token embeddings; patches; audio tokens]
+    std::vector<int32_t> m_c2pIdx2d;         // [seq * seq * batch], only with images and relative_2d_layers
+};
+
+} // namespace omni

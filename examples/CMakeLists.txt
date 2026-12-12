@@ -1,0 +1,8 @@
+foreach(example embeddings mixed_batch describe transcribe segment mlm)
+    add_executable(${example}_example ${example}_example.cpp)
+    target_compile_definitions(${example}_example PRIVATE OMNI_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
+    target_link_libraries(${example}_example PRIVATE omnideberta)
+endforeach()
+
+# stb_image_write for the masks of the segmentation
+target_include_directories(segment_example PRIVATE ${PROJECT_SOURCE_DIR}/thirdparty/stb)

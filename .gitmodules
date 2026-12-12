@@ -1,0 +1,9 @@
+[submodule "thirdparty/ggml"]
+	path = thirdparty/ggml
+	url = https://github.com/ggml-org/ggml.git
+[submodule "thirdparty/tokenizers-cpp"]
+	path = thirdparty/tokenizers-cpp
+	url = https://github.com/mlc-ai/tokenizers-cpp.git
+[submodule "thirdparty/cJSON"]
+	path = thirdparty/cJSON
+	url = https://github.com/DaveGamble/cJSON.git
