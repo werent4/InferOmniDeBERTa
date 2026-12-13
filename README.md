@@ -1,4 +1,4 @@
-# OmniDeBERTa.cpp
+# InferOmniDeBERTa
 
 C++ inference of the [OmniDeBERTa](https://arxiv.org/abs/2612.11176) models on [ggml](https://github.com/ggml-org/ggml):
 embeddings, image descriptions, transcripts, segmentation and masked words for text, images and audio,
@@ -13,6 +13,13 @@ on CPU, CUDA and BLAS. One encoder for the three modalities, weights in fp32, fp
 | [OmniDeBERTa-170M-A60M-Embedder](https://huggingface.co/knowledgator/OmniDeBERTa-170M-A60M-Embedder) | 8 | 168M | embeddings |
 | [OmniDeBERTa-100M-A30M-Embedder](https://huggingface.co/knowledgator/OmniDeBERTa-100M-A30M-Embedder) | 4 | 102M | embeddings |
 
+Every checkpoint has its GGUF files in `gguf/`: `<model>-fp32.gguf`, `<model>-fp16.gguf` and `<model>-q8_0.gguf`.
+One file is all the library needs:
+
+```sh
+hf download knowledgator/OmniDeBERTa-100M-A30M-Embedder gguf/OmniDeBERTa-100M-A30M-Embedder-q8_0.gguf --local-dir .
+```
+
 ## Build
 
 Platforms: Linux. Windows: in progress.
@@ -21,7 +28,7 @@ Requirements: CMake 3.20+, a C++17 compiler and Rust (`cargo`, for the tokenizer
 [tokenizers-cpp](https://github.com/mlc-ai/tokenizers-cpp)). The dependencies are git submodules:
 
 ```sh
-git submodule update --init --recursive
+git clone --recursive https://github.com/werent4/InferOmniDeBERTa && cd InferOmniDeBERTa
 cmake -B build
 cmake --build build -j
 ```
@@ -41,7 +48,8 @@ cmake --build build -j
 
 ## Convert a checkpoint
 
-`scripts/convert.py` writes one GGUF file with everything the library loads: the weights, the configs and the
+The GGUF files on Hugging Face are made with `scripts/convert.py`; it is needed only for a checkpoint of your own or
+another export. It writes one GGUF file with everything the library loads: the weights, the configs and the
 tokenizer of the checkpoint, by default `<model>/gguf/<model>-<ftype>.gguf` (`--outfile` for another path).
 
 ```sh
@@ -96,7 +104,7 @@ The whole API is in [include/omnideberta.h](include/omnideberta.h). In a CMake p
 
 ```cmake
 set(OMNI_BUILD_EXAMPLES OFF)
-add_subdirectory(OmniDeBERTa.cpp)
+add_subdirectory(InferOmniDeBERTa)
 target_link_libraries(app PRIVATE omnideberta)
 ```
 
@@ -133,9 +141,9 @@ the method, and how to run it: [benchmarks/](benchmarks/README.md).
 
 | Engine | Weights | GPU memory, text 1024 | Text 128 | Text 1024 | Image | Speech 10 s |
 |---|---|---|---|---|---|---|
-| **OmniDeBERTa.cpp** | fp32 | 506 | 2.7 | 26.7 | 10.5 | 9.0 |
-| **OmniDeBERTa.cpp** | fp16 | 396 | **2.1** | **22.8** | 9.5 | **7.7** |
-| **OmniDeBERTa.cpp** | q8_0 | **342** | 2.2 | 22.9 | **9.3** | **7.7** |
+| **InferOmniDeBERTa** | fp32 | 506 | 2.7 | 26.7 | 10.5 | 9.0 |
+| **InferOmniDeBERTa** | fp16 | 396 | **2.1** | **22.8** | 9.5 | **7.7** |
+| **InferOmniDeBERTa** | q8_0 | **342** | 2.2 | 22.9 | **9.3** | **7.7** |
 | ONNX Runtime | fp32 | 1130 | 3.2 | 41.1 | 10.5 | 10.2 |
 | ONNX Runtime | fp16 | 1136 | 3.3 | 30.1 | 9.8 | 9.0 |
 | ONNX Runtime | int8 W8A8 SmoothQuant | 1130 | 12.8 | 100.8 | 29.2 | 42.0 |
@@ -144,9 +152,9 @@ the method, and how to run it: [benchmarks/](benchmarks/README.md).
 
 | Engine | Weights | Peak RAM, text 1024 | Text 128 | Text 1024 | Image | Speech 10 s |
 |---|---|---|---|---|---|---|
-| **OmniDeBERTa.cpp** | fp32 | 526 | 29.8 | 419.5 | 72.7 | 78.3 |
-| **OmniDeBERTa.cpp** | fp16 | 408 | 33.4 | 483.9 | 88.3 | 85.9 |
-| **OmniDeBERTa.cpp** | q8_0 | **355** | 31.8 | 484.8 | 89.0 | 85.8 |
+| **InferOmniDeBERTa** | fp32 | 526 | 29.8 | 419.5 | 72.7 | 78.3 |
+| **InferOmniDeBERTa** | fp16 | 408 | 33.4 | 483.9 | 88.3 | 85.9 |
+| **InferOmniDeBERTa** | q8_0 | **355** | 31.8 | 484.8 | 89.0 | 85.8 |
 | ONNX Runtime | fp32 | 1290 | 20.6 | 311.5 | 59.4 | 63.9 |
 | ONNX Runtime | fp16 | 1283 | 37.8 | 419.5 | 80.3 | 86.0 |
 | ONNX Runtime | int8 W8A8 SmoothQuant | 1127 | **11.9** | **239.4** | **42.5** | **60.5** |
