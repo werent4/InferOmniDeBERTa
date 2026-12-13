@@ -1,0 +1,146 @@
+# OmniDeBERTa.cpp
+
+C++ inference of the [OmniDeBERTa](https://arxiv.org/abs/2612.11176) models on [ggml](https://github.com/ggml-org/ggml):
+embeddings, image descriptions, transcripts, segmentation and masked words for text, images and audio,
+on CPU, CUDA and BLAS. One encoder for the three modalities, weights in fp32, fp16 or q8_0.
+
+## Models
+
+| Checkpoint | Layers | Parameters | What it does |
+|---|---|---|---|
+| [OmniDeBERTa-300M-A115M-Base](https://huggingface.co/knowledgator/OmniDeBERTa-300M-A115M-Base) | 16 | 300M | embeddings, descriptions, transcripts, segmentation, masked words |
+| [OmniDeBERTa-300M-A115M-Embedder](https://huggingface.co/knowledgator/OmniDeBERTa-300M-A115M-Embedder) | 16 | 300M | embeddings |
+| [OmniDeBERTa-170M-A60M-Embedder](https://huggingface.co/knowledgator/OmniDeBERTa-170M-A60M-Embedder) | 8 | 168M | embeddings |
+| [OmniDeBERTa-100M-A30M-Embedder](https://huggingface.co/knowledgator/OmniDeBERTa-100M-A30M-Embedder) | 4 | 102M | embeddings |
+
+## Build
+
+Requirements: CMake 3.20+, a C++17 compiler and Rust (`cargo`, for the tokenizer of
+[tokenizers-cpp](https://github.com/mlc-ai/tokenizers-cpp)). The dependencies are git submodules:
+
+```sh
+git submodule update --init --recursive
+cmake -B build
+cmake --build build -j
+```
+
+| Backend | Configure |
+|---|---|
+| CPU | `cmake -B build` |
+| CUDA | `cmake -B build -DGGML_CUDA=ON` |
+| BLAS | `cmake -B build -DGGML_BLAS=ON -DGGML_BLAS_VENDOR=OpenBLAS` |
+
+- The build is Release unless `CMAKE_BUILD_TYPE` says otherwise.
+- On the CPU, the llamafile matrix kernels of ggml are on by default; `-DGGML_LLAMAFILE=OFF` turns them off.
+- The libraries are static by default (`-DBUILD_SHARED_LIBS=ON` for shared ones); `-DOMNI_BUILD_EXAMPLES=OFF` skips
+  the examples.
+- `-DOMNI_TIMINGS=ON` measures the preprocessing, the forward pass and the postprocessing of `Model::run`
+  (`Results::timings`); off, the timing code is not compiled in. The benchmark needs it.
+
+## Convert a checkpoint
+
+`scripts/convert.py` writes the ggml weights into `<model>/gguf/`, next to the files of the checkpoint (the tokenizer
+and the configs stay where they are).
+
+```sh
+pip install -r requirements.txt
+hf download knowledgator/OmniDeBERTa-300M-A115M-Base --local-dir OmniDeBERTa-300M-A115M-Base
+python scripts/convert.py --model OmniDeBERTa-300M-A115M-Base --ftype 0   # fp32
+python scripts/convert.py --model OmniDeBERTa-300M-A115M-Base --ftype 1   # fp16
+python scripts/convert.py --model OmniDeBERTa-300M-A115M-Base --ftype 7   # q8_0
+```
+
+`--modalities text,image` exports only these modalities (text always); load the model with the same ones.
+
+## Usage
+
+```cpp
+#include "omnideberta.h"
+
+omni::Options options;
+options.device = omni::Device::CUDA; // CPU, CUDA or BLAS
+options.ftype = omni::FType::Q8_0;   // the converted weights to load: FP32, FP16 or Q8_0
+omni::Model model = omni::Model::load("OmniDeBERTa-300M-A115M-Base", options);
+
+// embeddings, L2-normalized, in one space for the three modalities
+std::vector<float> a = model.embed("two cats on a blanket");
+std::vector<float> b = model.embed(omni::loadImage("cats.png"));
+float score = omni::similarity(a, b);
+
+// generation, segmentation and masked words (300M-A115M-Base)
+std::string caption = model.describe(omni::loadImage("cats.png"));
+std::string text = model.transcribe(omni::loadWav("speech.wav"));
+omni::Segmentation mask = model.segment(omni::loadImage("cats.png"), "the cat on the left");
+std::vector<omni::Prediction> words = model.fillMask("Paris is the [MASK] of France.")[0];
+```
+
+- A sample is one input: a text, an image, an audio clip or several of them in order (`{"Look at this", image}`).
+  The `*Batch` methods (`embedBatch`, `describeBatch`, ...) run several samples in one forward pass.
+- `Options::modalities` loads only the modalities you need (text always); `Options::n_threads` sets the CPU threads.
+- `model.supports(task)` says what the loaded checkpoint can do; `model.run` gives the raw outputs and the timings.
+- Images: PNG or JPEG. Audio: mono 16-bit PCM WAV at 16 kHz.
+- A `Model` is not thread-safe: one call at a time.
+
+The whole API is in [include/omnideberta.h](include/omnideberta.h). In a CMake project:
+
+```cmake
+set(OMNI_BUILD_EXAMPLES OFF)
+add_subdirectory(OmniDeBERTa.cpp)
+target_link_libraries(app PRIVATE omnideberta)
+```
+
+### Examples
+
+`build/examples/<name>_example <model> [cpu|cuda|blas] [--ftype fp32|fp16|q8_0]`:
+
+| Example | What it shows |
+|---|---|
+| `embeddings_example` | texts, an image and a clip in one space |
+| `mixed_batch_example` | samples of text, images and audio together in one batch |
+| `describe_example` | a description of an image |
+| `transcribe_example` | the transcript of a clip |
+| `segment_example` | referring segmentation, the mask and the boxes drawn into a PNG |
+| `mlm_example` | the words for the `[MASK]` tokens of a text |
+
+## Benchmarks
+
+The embedding of one input with OmniDeBERTa-100M-A30M-Embedder against ONNX Runtime 1.32 with the `onnx/` graphs of
+the checkpoint, on a laptop (Intel Core i5-13420H, NVIDIA GeForce RTX 4050 Laptop). Milliseconds per input for the whole
+call (preprocessing included) and MiB, lower is better. All the inputs, the forward pass alone, the other weights and
+the method, and how to run it: [benchmarks/](benchmarks/README.md).
+
+**CPU** (8 threads)
+
+| Engine | Weights | Text 128 | Text 1024 | Image | Speech 10 s | Peak RAM, text 1024 |
+|---|---|---|---|---|---|---|
+| **OmniDeBERTa.cpp** | fp32 | 29.8 | 419.5 | 72.7 | 78.3 | 526 |
+| **OmniDeBERTa.cpp** | fp16 | 33.4 | 483.9 | 88.3 | 85.9 | 408 |
+| **OmniDeBERTa.cpp** | q8_0 | 31.8 | 484.8 | 89.0 | 85.8 | **355** |
+| ONNX Runtime | fp32 | 20.6 | 311.5 | 59.4 | 63.9 | 1290 |
+| ONNX Runtime | fp16 | 37.8 | 419.5 | 80.3 | 86.0 | 1283 |
+| ONNX Runtime | int8 W8A8 SmoothQuant | **11.9** | **239.4** | **42.5** | **60.5** | 1127 |
+
+**GPU**
+
+| Engine | Weights | Text 128 | Text 1024 | Image | Speech 10 s | GPU memory, text 1024 |
+|---|---|---|---|---|---|---|
+| **OmniDeBERTa.cpp** | fp32 | 2.7 | 26.7 | 10.5 | 9.0 | 506 |
+| **OmniDeBERTa.cpp** | fp16 | **2.1** | **22.8** | 9.5 | **7.7** | 396 |
+| **OmniDeBERTa.cpp** | q8_0 | 2.2 | 22.9 | **9.3** | **7.7** | **342** |
+| ONNX Runtime | fp32 | 3.2 | 41.1 | 10.5 | 10.2 | 1130 |
+| ONNX Runtime | fp16 | 3.3 | 30.1 | 9.8 | 9.0 | 1136 |
+| ONNX Runtime | int8 W8A8 SmoothQuant | 12.8 | 100.8 | 29.2 | 42.0 | 1130 |
+
+## Citation
+
+```bibtex
+@misc{shtopko2026omnideberta,
+  title         = {{OmniDeBERTa}: Replacing Modality Towers with One Efficient Encoder that Embeds, Decides and Writes across Text, Images and Speech},
+  author        = {Shtopko, Mykhailo and Stepanov, Ihor and Vodianytskyi, Dmytro and Lukashov, Oleksandr},
+  year          = {2026},
+  eprint        = {2612.11176},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CL},
+  url           = {https://arxiv.org/abs/2612.11176}
+}
+```

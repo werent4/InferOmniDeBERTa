@@ -1,0 +1,7 @@
+# scripts/convert.py
+numpy
+safetensors
+tokenizers
+torch
+pillow
+transformers>=5.23
