@@ -1,5 +1,5 @@
 """
-Speed and memory of OmniDeBERTa.cpp (examples/bench_example.cpp), ONNX Runtime and HF transformers on the same inputs.
+Speed and memory of InferOmniDeBERTa (examples/bench_example.cpp), ONNX Runtime and HF transformers on the same inputs.
 
     M=kg/OmniDeBERTa-100M-A30M-Embedder
     # the inputs: texts of 64 to 1024 tokens, one image, speech clips of 6 to 30 s
@@ -13,14 +13,14 @@ Speed and memory of OmniDeBERTa.cpp (examples/bench_example.cpp), ONNX Runtime a
     # the tables of benchmarks/README.md from the JSON lines, per device
     python benchmarks/bench_onnx.py table --device cpu bench/*.jsonl
 
-Every run loads a model for the modality of its input only (OmniDeBERTa.cpp: text + that modality; ONNX: the graph
+Every run loads a model for the modality of its input only (InferOmniDeBERTa: text + that modality; ONNX: the graph
 of that modality), embeds the input once to warm up and then `--repeats` times. It reports the median ms of the whole
 call (preprocessing included) and of the forward pass alone (ONNX: session.run; HF: the model with the copies to and
-from the device; OmniDeBERTa.cpp: Results::timings.forward_ms) and of the preprocessing alone (`preprocess_ms`), the
+from the device; InferOmniDeBERTa: Results::timings.forward_ms) and of the preprocessing alone (`preprocess_ms`), the
 seconds to load, the peak RSS while loading and while running minus the RSS before loading (the peak is reset first,
 so imports do not count), and the Pss the loaded model keeps (after the runs, minus the Pss before loading).
 `--no-arena` turns the CPU memory arena of ONNX Runtime off.
-With ONNX Runtime the preprocessing runs on one torch thread, as OmniDeBERTa.cpp's does.
+With ONNX Runtime the preprocessing runs on one torch thread, as InferOmniDeBERTa's does.
 `--batch N` embeds N copies of the input in one call (ms, forward_ms: of the whole batch); `table --batch N` takes the
 runs of that batch size. `--dump file.npy` saves the embedding; `compare` prints the cosine of such files with a reference.
 """
@@ -54,10 +54,10 @@ POOL = (
 ROWS = [("omnideberta", "fp32"), ("omnideberta", "fp16"), ("omnideberta", "q8_0")] + \
        [("onnxruntime", v + arena) for v in ("fp32", "fp16", "int8", "quantized") for arena in ("", "-noarena")] + \
        [("hf-pytorch", "fp32")]
-ROW_NAMES = {"omnideberta": "**OmniDeBERTa.cpp**", "onnxruntime": "ONNX Runtime", "hf-pytorch": "HF transformers"}
+ROW_NAMES = {"omnideberta": "**InferOmniDeBERTa**", "onnxruntime": "ONNX Runtime", "hf-pytorch": "HF transformers"}
 VARIANT_NAMES = {"int8": "int8 weight-only", "quantized": "int8 W8A8 SmoothQuant"}
 VARIANT_NAMES.update({f"{v}-noarena": f"{VARIANT_NAMES.get(v, v)}, no CPU arena" for v in ("fp32", "fp16", "int8", "quantized")})
-# the rows of the tables without --all: the weights of OmniDeBERTa.cpp (fp32, fp16, q8_0) and their ONNX counterparts,
+# the rows of the tables without --all: the weights of InferOmniDeBERTa (fp32, fp16, q8_0) and their ONNX counterparts,
 # q8_0 against the W8A8 graph (ggml multiplies the q8_0 weights by q8_0 activations on the CPU)
 MAIN_ROWS = [("omnideberta", "fp32"), ("omnideberta", "fp16"), ("omnideberta", "q8_0"),
              ("onnxruntime", "fp32"), ("onnxruntime", "fp16"), ("onnxruntime", "quantized"), ("hf-pytorch", "fp32")]
@@ -133,7 +133,7 @@ def make_inputs(args):
 
 
 def bench(args, engine, variant, load):
-    # the processor (tokenizer, image and audio preprocessing) is loaded after the baseline, as OmniDeBERTa.cpp loads
+    # the processor (tokenizer, image and audio preprocessing) is loaded after the baseline, as InferOmniDeBERTa loads
     # its tokenizer in Model::load: its memory counts for both
     from transformers import AutoProcessor
 
@@ -186,7 +186,7 @@ def run_onnx(args):
     import onnxruntime as ort
     import torch
 
-    # the Python preprocessing (torch for the audio features) on one thread, as OmniDeBERTa.cpp preprocesses on one:
+    # the Python preprocessing (torch for the audio features) on one thread, as InferOmniDeBERTa preprocesses on one:
     # with more, it competes with the spinning intra-op threads of ONNX Runtime for the same cores
     torch.set_num_threads(1)
 
