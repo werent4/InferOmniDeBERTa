@@ -59,20 +59,18 @@ static bool endsWith(const std::string& s, const std::string& suffix) {
 }
 
 int main(int argc, char* argv[]) {
-    const omni::FType ftype = takeFType(argc, argv);
     const int threads = std::stoi(takeOption(argc, argv, "--threads", "0"));
     const int repeats = std::stoi(takeOption(argc, argv, "--repeats", "20"));
     const int batch = std::stoi(takeOption(argc, argv, "--batch", "1"));
     const std::string dump = takeOption(argc, argv, "--dump", "");
     if (argc < 3) {
-        std::cerr << "Usage: bench_example <model_path> <input: .txt | .png / .jpg | .wav> [device=cpu|cuda|blas]"
-                     " [--ftype fp32|fp16|q8_0] [--threads N] [--repeats N] [--batch N] [--dump file.npy]\n";
+        std::cerr << "Usage: bench_example <model.gguf> <input: .txt | .png / .jpg | .wav> [device=cpu|cuda|blas]"
+                     " [--threads N] [--repeats N] [--batch N] [--dump file.npy]\n";
         return 1;
     }
     const std::string input_path = argv[2];
 
     omni::Options options;
-    options.ftype = ftype;
     options.n_threads = threads;
     options.device = (argc >= 4) ? parseDevice(argv[3]) : omni::Device::CPU;
 
@@ -126,7 +124,7 @@ int main(int argc, char* argv[]) {
     snprintf(line, sizeof(line),
         "{\"engine\": \"omnideberta\", \"variant\": \"%s\", \"device\": \"%s\", \"threads\": %d, \"batch\": %d, \"input\": \"%s\", "
         "\"ms\": %.1f, \"forward_ms\": %.1f, \"preprocess_ms\": %.2f, \"load_s\": %.2f, \"load_peak_mb\": %.0f, \"run_peak_mb\": %.0f, \"steady_mb\": %.0f}",
-        omni::to_string(ftype).c_str(), omni::to_string(options.device).c_str(), threads, batch, name.c_str(),
+        omni::to_string(model.ftype()).c_str(), omni::to_string(options.device).c_str(), threads, batch, name.c_str(),
         median(total), median(forward), median(preprocess), load_s, load_peak, run_peak, steady);
     std::cout << line << "\n";
     return 0;

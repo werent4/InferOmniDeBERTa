@@ -2,10 +2,9 @@
 #include <iostream>
 
 int main(int argc, char* argv[]) {
-    const omni::FType ftype = takeFType(argc, argv);
     const bool quiet = takeFlag(argc, argv, "--quiet");
     if (argc < 2) {
-        std::cerr << "Usage: embeddings_example <model_path> [device=cpu|cuda|blas] [modalities=text,image,audio] [--ftype fp32|fp16|q8_0] [--quiet]\n";
+        std::cerr << "Usage: embeddings_example <model.gguf> [device=cpu|cuda|blas] [modalities=text,image,audio] [--quiet]\n";
         return 1;
     }
 
@@ -13,7 +12,6 @@ int main(int argc, char* argv[]) {
     if (quiet) omni::setLogCallback([](omni::LogLevel, const std::string&) {});
 
     omni::Options options;
-    options.ftype = ftype;
     options.device = (argc >= 3) ? parseDevice(argv[2]) : omni::Device::CPU;
     options.modalities = (argc >= 4) ? parseModalities(argv[3]) : std::vector<omni::Modality>{};
 

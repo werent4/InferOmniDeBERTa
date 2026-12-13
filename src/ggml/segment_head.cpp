@@ -7,7 +7,7 @@
 namespace omni {
 
 SegmentHead::SegmentHead(
-    const std::string& path,
+    const std::map<std::string, ggml_tensor*>& tensors,
     int segment_token_id,
     int image_token_id,
     int image_size,
@@ -16,7 +16,7 @@ SegmentHead::SegmentHead(
     bool box_head,
     float layer_norm_eps
 )
-    : m_path(path)
+    : m_tensors(tensors)
     , m_segmentTokenId(segment_token_id)
     , m_imageTokenId(image_token_id)
     , m_patchSize(patch_size)
@@ -25,17 +25,13 @@ SegmentHead::SegmentHead(
     , m_boxHead(box_head)
     , m_layerNormEps(layer_norm_eps)
 {
-    std::string error;
-    if (!ggml_weights_file_create(path, m_weights, error))
-        throw std::runtime_error("SegmentHead: failed to read " + path + ": " + error);
-
     std::vector<std::string> prefixes;
     if (m_headDim > 0) prefixes = { "segment_query.", "segment_key." };
     if (m_boxHead) prefixes.push_back("segment_box.");
     for (const auto& prefix : prefixes) {
         for (const char* name : { "layer_norm.weight", "layer_norm.bias", "fc1.weight", "fc1.bias", "fc2.weight", "fc2.bias" }) {
-            if (m_weights.tensors.find(prefix + name) == m_weights.tensors.end())
-                throw std::runtime_error("SegmentHead: " + path + " has no " + prefix + name);
+            if (m_tensors.find(prefix + name) == m_tensors.end())
+                throw std::runtime_error("SegmentHead: the model file has no " + prefix + name);
         }
     }
 
@@ -49,16 +45,6 @@ SegmentHead::SegmentHead(
         m_centers[4 * p + 2] = x;
         m_centers[4 * p + 3] = y;
     }
-}
-
-SegmentHead::~SegmentHead() {
-    ggml_weights_file_free(m_weights);
-}
-
-void SegmentHead::allocateAndLoad(ggml_backend_t backend) {
-    std::string error;
-    if (!ggml_weights_file_load(m_path, m_weights, backend, error))
-        throw std::runtime_error("SegmentHead: failed to load " + m_path + ": " + error);
 }
 
 bool SegmentHead::prepare(const InferInput& input) {
@@ -90,7 +76,7 @@ bool SegmentHead::prepare(const InferInput& input) {
 }
 
 ggml_tensor* SegmentHead::mlp(ggml_context* ctx, ggml_tensor* x, const std::string& prefix) const {
-    const auto& t = m_weights.tensors;
+    const auto& t = m_tensors;
     x = ggml_norm(ctx, x, m_layerNormEps);
     x = ggml_add(ctx, ggml_mul(ctx, x, t.at(prefix + "layer_norm.weight")), t.at(prefix + "layer_norm.bias"));
     x = ggml_add(ctx, ggml_mul_mat(ctx, t.at(prefix + "fc1.weight"), x), t.at(prefix + "fc1.bias"));

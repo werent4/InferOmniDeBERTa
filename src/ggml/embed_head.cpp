@@ -5,30 +5,17 @@
 
 namespace omni {
 
-EmbedHead::EmbedHead(const std::string& path, bool token_pooling, int embed_token_id)
-    : m_path(path)
+EmbedHead::EmbedHead(const std::map<std::string, ggml_tensor*>& tensors, bool token_pooling, int embed_token_id)
+    : m_tensors(tensors)
     , m_tokenPooling(token_pooling)
     , m_embedTokenId(embed_token_id)
 {
     if (m_tokenPooling && m_embedTokenId < 0)
         throw std::invalid_argument("EmbedHead: token pooling needs a token id");
-    std::string error;
-    if (!ggml_weights_file_create(path, m_weights, error))
-        throw std::runtime_error("EmbedHead: failed to read " + path + ": " + error);
     for (const char* name : { "pooler.weight", "pooler.bias" }) {
-        if (m_weights.tensors.find(name) == m_weights.tensors.end())
-            throw std::runtime_error(std::string("EmbedHead: ") + path + " has no " + name);
+        if (m_tensors.find(name) == m_tensors.end())
+            throw std::runtime_error(std::string("EmbedHead: the model file has no ") + name);
     }
-}
-
-EmbedHead::~EmbedHead() {
-    ggml_weights_file_free(m_weights);
-}
-
-void EmbedHead::allocateAndLoad(ggml_backend_t backend) {
-    std::string error;
-    if (!ggml_weights_file_load(m_path, m_weights, backend, error))
-        throw std::runtime_error("EmbedHead: failed to load " + m_path + ": " + error);
 }
 
 bool EmbedHead::prepare(const InferInput& input) {
@@ -65,8 +52,8 @@ void EmbedHead::build(ggml_context* ctx, ggml_tensor* hidden, std::vector<ggml_t
         pooled = ggml_cont(ctx, pooled); // [hidden, batch]
     }
 
-    ggml_tensor* x = ggml_mul_mat(ctx, m_weights.tensors.at("pooler.weight"), pooled);
-    x = ggml_add(ctx, x, m_weights.tensors.at("pooler.bias"));
+    ggml_tensor* x = ggml_mul_mat(ctx, m_tensors.at("pooler.weight"), pooled);
+    x = ggml_add(ctx, x, m_tensors.at("pooler.bias"));
     x = ggml_l2_norm(ctx, x, 1e-12f); // F.normalize
 
     outputs.push_back(ggml_named_output(ctx, x, "pooler_output"));

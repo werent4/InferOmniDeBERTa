@@ -3,38 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-bool deberta_load_hparams(FILE* f, deberta_hparams& hparams, std::string& error) {
-    if (!f) {
-        error = "failed to open the file";
-        return false;
-    }
-
-    int magic;
-    if (fread(&magic, sizeof(int), 1, f) != 1 || magic != 0x67676d6c) {
-        error = "invalid magic, not a weights file of scripts/convert.py";
-        return false;
-    }
-
-    size_t n_read = 0;
-    n_read += fread(&hparams.vocab_size,              sizeof(int),   1, f);
-    n_read += fread(&hparams.max_position_embeddings, sizeof(int),   1, f);
-    n_read += fread(&hparams.hidden_size,             sizeof(int),   1, f);
-    n_read += fread(&hparams.intermediate_size,       sizeof(int),   1, f);
-    n_read += fread(&hparams.num_attention_heads,     sizeof(int),   1, f);
-    n_read += fread(&hparams.num_hidden_layers,       sizeof(int),   1, f);
-    n_read += fread(&hparams.position_buckets,        sizeof(int),   1, f);
-    n_read += fread(&hparams.max_relative_positions,  sizeof(int),   1, f);
-    n_read += fread(&hparams.ftype,                   sizeof(int),   1, f);
-    n_read += fread(&hparams.embedding_size,          sizeof(int),   1, f);
-    n_read += fread(&hparams.type_vocab_size,         sizeof(int),   1, f);
-    n_read += fread(&hparams.position_biased_input,   sizeof(int),   1, f);
-    n_read += fread(&hparams.layer_norm_eps,          sizeof(float), 1, f);
-    n_read += fread(&hparams.pos_att_flags,           sizeof(int),   1, f);
-    if (n_read != DEBERTA_HEADER_SIZE - 1) {
-        error = "truncated header";
-        return false;
-    }
-
+bool deberta_check_hparams(deberta_hparams& hparams, std::string& error) {
     // as HF DebertaV2Encoder / OmniDebertaEncoder
     if (hparams.max_relative_positions < 1) {
         hparams.max_relative_positions = hparams.max_position_embeddings;
@@ -44,8 +13,15 @@ bool deberta_load_hparams(FILE* f, deberta_hparams& hparams, std::string& error)
                               hparams.hidden_size, hparams.num_attention_heads);
         return false;
     }
-
-    fseek(f, 0, SEEK_SET);
+    if (hparams.num_hidden_layers < 1) {
+        error = string_format("num_hidden_layers %d is not positive", hparams.num_hidden_layers);
+        return false;
+    }
+    // as OmniDebertaEncoder: the attention span is position_buckets
+    if (hparams.position_buckets < 1) {
+        error = "position_buckets < 1 is not supported";
+        return false;
+    }
     return true;
 }
 

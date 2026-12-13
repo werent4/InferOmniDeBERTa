@@ -15,6 +15,8 @@ class Generator {
 public:
     Generator(
         const GenerationConfig& config,
+        // HF word_keys (omnideberta.word_keys of the GGUF file): per token, an id of its word ignoring case and the
+        // leading ▁, -1 with fewer than two letters or digits; empty: token ids only (no repetition penalty)
         std::vector<int32_t> word_keys,
         int mask_token_id,
         int blank_token_id,
@@ -30,10 +32,6 @@ public:
     // "sequences" [batch, width]: the generated ids (as floats, without the prompt and the final [SEP], padded with [PAD]),
     // "scores" [batch, width]: the probability of every generated token when it was fixed
     Outputs generate(Runtime& runtime, const InferInput& prompt) const;
-
-    // HF word_keys (exported by scripts/convert.py): per token, an id of its word ignoring case and the leading ▁;
-    // -1 with fewer than two letters or digits
-    static std::vector<int32_t> loadWordKeys(const std::string& path);
 
 private:
     struct Row {

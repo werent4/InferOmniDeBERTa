@@ -7,25 +7,17 @@
 
 // DeBERTa-v2 parts of the OmniDeBERTa backbone (omni_deberta.cpp)
 
-#define DEBERTA_HEADER_SIZE 15 // magic + hparams of ggml-encoder_model-*.bin
-
-// ggml-encoder_model-*.bin header; the other settings of a model come from its config.json
+// the settings of config.json the DeBERTa layers take (deberta_check_hparams); the OmniDeBERTa ones (stems, experts,
+// 2-D positions) are omni::Encoder's
 struct deberta_hparams {
-    int vocab_size;
     int max_position_embeddings;
     int hidden_size;
-    int intermediate_size;
     int num_attention_heads;
     int num_hidden_layers;
     int position_buckets;       // > 0: log buckets, the attention span; <= 0: no buckets, the span is max_relative_positions
-    int max_relative_positions; // max_position of the log buckets; < 1 in the file -> max_position_embeddings (as HF)
-    int ftype;
-
-    int embedding_size;        // word embeddings width
-    int type_vocab_size;
-    int position_biased_input;
+    int max_relative_positions; // max_position of the log buckets; < 1 in config.json -> max_position_embeddings (as HF)
     float layer_norm_eps;
-    int pos_att_flags;         // c2p = 1, p2c = 2
+    int pos_att_flags;          // c2p = 1, p2c = 2
 };
 
 inline bool deberta_use_c2p(const deberta_hparams& h) { return h.pos_att_flags & 1; }
@@ -34,18 +26,8 @@ inline bool deberta_use_p2c(const deberta_hparams& h) { return h.pos_att_flags &
 // HF pos_ebd_size: the attention span, rel_embeddings has 2 * span rows
 inline int deberta_att_span(const deberta_hparams& h) { return h.position_buckets > 0 ? h.position_buckets : h.max_relative_positions; }
 
-// file type (as llama.cpp) -> ggml type of the converted matrices
-static ggml_type deberta_ftype_to_ggml_type(int ftype) {
-    switch (ftype) {
-        case 0: return GGML_TYPE_F32;
-        case 1: return GGML_TYPE_F16;
-        case 7: return GGML_TYPE_Q8_0;
-        default: return GGML_TYPE_COUNT; // invalid
-    }
-}
-
-// false: error says why
-bool deberta_load_hparams(FILE* f, deberta_hparams& hparams, std::string& error);
+// the HF defaults of the settings (max_relative_positions) and their checks; false: error says why
+bool deberta_check_hparams(deberta_hparams& hparams, std::string& error);
 
 // HF build_relative_position + the c2p clamp: gather index of the relative position rel_pos (query - key) in
 // [0, 2 * span); p2c takes the index of -rel_pos

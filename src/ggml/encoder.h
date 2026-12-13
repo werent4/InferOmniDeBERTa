@@ -1,6 +1,7 @@
 #pragma once
 #include "omni_deberta.h"
 #include "types.h"
+#include <map>
 #include <string>
 #include <vector>
 
@@ -9,8 +10,10 @@ namespace omni {
 // HF OmniDebertaModel: embeddings (+ image / audio stems), the encoder layers with the modal experts
 class Encoder {
 public:
+    // tensors: those of the GGUF file (omni::Weights), with the stems and experts of the modalities
     Encoder(
-        const std::string& model_path,
+        const std::map<std::string, ggml_tensor*>& tensors,
+        const deberta_hparams& hparams,
         int image_token_id,
         int audio_token_id,
         bool modal_experts,
@@ -23,7 +26,10 @@ public:
         int num_mel_bins,
         const std::vector<Modality>& modalities
     );
-    ~Encoder();
+
+    // as HF _keys_to_ignore_on_load_unexpected: the tensors of the stems and experts of the modalities the model is
+    // not built for (Weights::createTensors skip)
+    static std::vector<std::string> skippedTensors(const std::vector<Modality>& modalities);
 
     // modality ids, token mask, expert routing, media placeholder rows and 2-D indices of the batch
     // (host side, uploaded in setInputs)
@@ -32,7 +38,6 @@ public:
     // the graph inputs ("input_ids", "attention_masks", omni_*) of the batch -> last_hidden_state [hidden, seq, batch]
     ggml_tensor* build(ggml_context* ctx, int seq_len, int batch_size);
 
-    void allocateAndLoad(ggml_backend_t backend);
     void setInputs(ggml_cgraph* gf, const InferInput& input);
     size_t maxNodes() const { return OMNI_DEBERTA_MAX_NODES; }
 
@@ -46,7 +51,6 @@ private:
     // pixel_values [n_images, channels, height, width] -> the values of every patch in (row, column, channel) order
     std::vector<float> patchify(const std::vector<float>& pixel_values) const;
 
-    std::string m_path;
     int m_imageTokenId;
     int m_audioTokenId;
     bool m_modalExperts;

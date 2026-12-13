@@ -32,14 +32,12 @@ void drawRect(omni::Image& image, int x0, int y0, int x1, int y1, uint8_t r, uin
 }
 
 int main(int argc, char* argv[]) {
-    const omni::FType ftype = takeFType(argc, argv);
     if (argc < 2) {
-        std::cerr << "Usage: segment_example <model_path> [device=cpu|cuda|blas] [assets_dir=" OMNI_ASSETS_DIR "] [modalities=text,image,audio] [--ftype fp32|fp16|q8_0]\n";
+        std::cerr << "Usage: segment_example <model.gguf> [device=cpu|cuda|blas] [assets_dir=" OMNI_ASSETS_DIR "] [modalities=text,image,audio]\n";
         return 1;
     }
 
     omni::Options options;
-    options.ftype = ftype;
     options.device = (argc >= 3) ? parseDevice(argv[2]) : omni::Device::CPU;
     const std::string assets_dir = (argc >= 4) ? argv[3] : OMNI_ASSETS_DIR;
     options.modalities = (argc >= 5) ? parseModalities(argv[4]) : std::vector<omni::Modality>{};
@@ -79,7 +77,7 @@ int main(int argc, char* argv[]) {
 
         std::string name = phrases[b];
         std::replace(name.begin(), name.end(), ' ', '_');
-        const std::string suffix = ftype == omni::FType::FP32 ? "" : "_" + omni::to_string(ftype);
+        const std::string suffix = model.ftype() == omni::FType::FP32 ? "" : "_" + omni::to_string(model.ftype());
         const std::string path = assets_dir + "/outputs/peace_hands_" + name + "_cpp" + suffix + ".png";
         savePng(path, canvas);
         std::cout << "'" << phrases[b] << "': " << masked << " / " << segmentation.mask.size() << " patches, "

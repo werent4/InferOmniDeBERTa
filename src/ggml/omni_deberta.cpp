@@ -1,6 +1,5 @@
 #include "omni_deberta.h"
 #include "ggml_utils.h"
-#include "weights.h"
 #include <cstdio>
 #include <cstring>
 #include <algorithm>
@@ -8,7 +7,7 @@
 #include "ggml-cpu.h"
 
 // tensors the text path needs; image / audio stems and experts are checked when the graph uses them
-static bool omni_deberta_check_tensors(const omni_deberta_model* model, std::string& error) {
+bool omni_deberta_check_tensors(const omni_deberta_model* model, std::string& error) {
     std::vector<std::string> required = {
         "embeddings.word_embeddings.weight",
         "embeddings.embed_proj.weight",
@@ -45,25 +44,6 @@ static bool omni_deberta_check_tensors(const omni_deberta_model* model, std::str
         return false;
     }
     return true;
-}
-
-bool omni_deberta_create_weights_tensors(FILE* f, omni_deberta_model* model, std::string& error) {
-    if (!f) {
-        error = "failed to open the file";
-        return false;
-    }
-    if (!ggml_weights_create_tensors(f, DEBERTA_HEADER_SIZE * sizeof(int), model->ctx, model->tensors, model->skip,
-                                     omni_deberta_max_tensors(model->hparams), error))
-        return false;
-    return omni_deberta_check_tensors(model, error);
-}
-
-bool omni_deberta_load_weights_tensors(FILE* f, omni_deberta_model* model, std::string& error) {
-    if (!f) {
-        error = "failed to open the file";
-        return false;
-    }
-    return ggml_weights_load_tensors(f, DEBERTA_HEADER_SIZE * sizeof(int), model->tensors, model->buffer_w, model->skip, error);
 }
 
 static ggml_tensor* omni_deberta_layer_norm(ggml_context* cctx, ggml_tensor* x, ggml_tensor* w, ggml_tensor* b, float eps) {

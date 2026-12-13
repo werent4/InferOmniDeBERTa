@@ -2,7 +2,6 @@
 #include "json_parser.h"
 #include "cJSON.h"
 #include <algorithm>
-#include <fstream>
 #include <memory>
 #include <stdexcept>
 
@@ -12,13 +11,9 @@ namespace {
 
 using JsonPtr = std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
 
-JsonPtr parseJsonFile(const std::string& path) {
-    std::ifstream f(path);
-    if (!f) throw std::runtime_error("Config: failed to open " + path);
-    std::string blob((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-
-    cJSON* root = cJSON_Parse(blob.c_str());
-    if (!root) throw std::runtime_error("Config: failed to parse JSON " + path);
+JsonPtr parseJson(const std::string& text, const std::string& name) {
+    cJSON* root = cJSON_Parse(text.c_str());
+    if (!root) throw std::runtime_error("Config: failed to parse " + name);
     return JsonPtr(root, cJSON_Delete);
 }
 
@@ -83,19 +78,19 @@ std::shared_ptr<const GenerationConfig> parseGenerationConfig(cJSON* root) {
 
 } // namespace
 
-Config Config::fromDir(const std::string& model_dir) {
-    JsonPtr root = parseJsonFile(model_dir + "/config.json");
+Config Config::fromJson(const std::string& config, const std::string& processor_config, const std::string& generation_config) {
+    JsonPtr root = parseJson(config, "config.json");
 
     const std::string model_type = JsonParser::getStringOptional(root.get(), "model_type");
     if (model_type != "omni_deberta")
-        throw std::invalid_argument("Config: " + model_dir + "/config.json has model_type \"" + model_type + "\", expected omni_deberta");
+        throw std::invalid_argument("Config: config.json has model_type \"" + model_type + "\", expected omni_deberta");
 
     Config cfg;
     for (const auto& modality : JsonParser::getStringArray(root.get(), "modalities")) {
         cfg.m_modalities.push_back(modalityFromString(modality));
     }
 
-    JsonPtr processor_root = parseJsonFile(model_dir + "/processor_config.json");
+    JsonPtr processor_root = parseJson(processor_config, "processor_config.json");
     const auto has = [&](Modality modality) {
         return std::find(cfg.m_modalities.begin(), cfg.m_modalities.end(), modality) != cfg.m_modalities.end();
     };
@@ -106,9 +101,8 @@ Config Config::fromDir(const std::string& model_dir) {
         cfg.m_audioProcessorConfig = parseAudioProcessorConfig(JsonParser::getObject(processor_root.get(), "feature_extractor"));
     }
 
-    const std::string generation_config_path = model_dir + "/generation_config.json";
-    if (std::ifstream(generation_config_path)) {
-        cfg.m_generationConfig = parseGenerationConfig(parseJsonFile(generation_config_path).get());
+    if (!generation_config.empty()) {
+        cfg.m_generationConfig = parseGenerationConfig(parseJson(generation_config, "generation_config.json").get());
     }
 
     cJSON* r = root.get();
@@ -127,6 +121,12 @@ Config Config::fromDir(const std::string& model_dir) {
     cfg.m_numChannels = JsonParser::getInt(r, "num_channels");
     cfg.m_numMelBins = JsonParser::getInt(r, "num_mel_bins");
     cfg.m_maxPositionEmbeddings = JsonParser::getInt(r, "max_position_embeddings");
+    cfg.m_hiddenSize = JsonParser::getInt(r, "hidden_size");
+    cfg.m_numAttentionHeads = JsonParser::getInt(r, "num_attention_heads");
+    cfg.m_numHiddenLayers = JsonParser::getInt(r, "num_hidden_layers");
+    cfg.m_positionBuckets = JsonParser::getIntOptional(r, "position_buckets", 512);
+    cfg.m_maxRelativePositions = JsonParser::getIntOptional(r, "max_relative_positions", -1);
+    cfg.m_posAttType = JsonParser::getStringArrayOptional(r, "pos_att_type", {"c2p"});
     cfg.m_embedTokenPooling = JsonParser::getBool(r, "embed_token_pooling");
     cfg.m_modalExperts = JsonParser::getBool(r, "modal_experts");
     cfg.m_expertRoutedTokenIds = JsonParser::getIntArray(r, "expert_routed_token_ids");

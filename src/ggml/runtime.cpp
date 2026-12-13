@@ -14,32 +14,27 @@ namespace omni {
 Runtime::Runtime(
     Device device,
     int n_threads,
+    std::unique_ptr<Weights> weights,
     std::unique_ptr<Encoder> encoder,
     std::unique_ptr<EmbedHead> embed_head,
     std::unique_ptr<SegmentHead> segment_head,
     std::unique_ptr<LMHead> lm_head
 )
-    : m_encoder(std::move(encoder))
+    : m_weights(std::move(weights))
+    , m_encoder(std::move(encoder))
     , m_embedHead(std::move(embed_head))
     , m_segmentHead(std::move(segment_head))
     , m_lmHead(std::move(lm_head))
 {
-    if (!m_encoder || !m_embedHead)
-        throw std::invalid_argument("Runtime: the encoder and the embed head are required");
+    if (!m_weights || !m_encoder || !m_embedHead)
+        throw std::invalid_argument("Runtime: the weights, the encoder and the embed head are required");
 
     initBackend(device, n_threads);
+    m_weights->load(m_backend);
 
-    m_encoder->allocateAndLoad(m_backend);
-    m_embedHead->allocateAndLoad(m_backend);
     m_maxNodes = m_encoder->maxNodes() + m_embedHead->maxNodes();
-    if (m_segmentHead) {
-        m_segmentHead->allocateAndLoad(m_backend);
-        m_maxNodes += m_segmentHead->maxNodes();
-    }
-    if (m_lmHead) {
-        m_lmHead->allocateAndLoad(m_backend);
-        m_maxNodes += m_lmHead->maxNodes();
-    }
+    if (m_segmentHead) m_maxNodes += m_segmentHead->maxNodes();
+    if (m_lmHead) m_maxNodes += m_lmHead->maxNodes();
 
     // the main backend first: the CPU backend takes the ops the main one does not support
     ggml_backend_t backends[] = { m_backend, m_cpuBackend };
@@ -50,11 +45,12 @@ Runtime::Runtime(
 }
 
 Runtime::~Runtime() {
-    // the weights live in buffers of the backends
+    // the weights live in a buffer of the backend
     m_encoder.reset();
     m_embedHead.reset();
     m_segmentHead.reset();
     m_lmHead.reset();
+    m_weights.reset();
 
     if (m_sched) ggml_backend_sched_free(m_sched);
     if (m_backend && m_backend != m_cpuBackend) ggml_backend_free(m_backend);

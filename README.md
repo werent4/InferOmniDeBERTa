@@ -39,18 +39,18 @@ cmake --build build -j
 
 ## Convert a checkpoint
 
-`scripts/convert.py` writes the ggml weights into `<model>/gguf/`, next to the files of the checkpoint (the tokenizer
-and the configs stay where they are).
+`scripts/convert.py` writes one GGUF file with everything the library loads: the weights, the configs and the
+tokenizer of the checkpoint, by default `<model>/gguf/<model>-<ftype>.gguf` (`--outfile` for another path).
 
 ```sh
 pip install -r requirements.txt
 hf download knowledgator/OmniDeBERTa-300M-A115M-Base --local-dir OmniDeBERTa-300M-A115M-Base
-python scripts/convert.py --model OmniDeBERTa-300M-A115M-Base --ftype 0   # fp32
-python scripts/convert.py --model OmniDeBERTa-300M-A115M-Base --ftype 1   # fp16
-python scripts/convert.py --model OmniDeBERTa-300M-A115M-Base --ftype 7   # q8_0
+python scripts/convert.py --model OmniDeBERTa-300M-A115M-Base --ftype fp32
+python scripts/convert.py --model OmniDeBERTa-300M-A115M-Base --ftype fp16
+python scripts/convert.py --model OmniDeBERTa-300M-A115M-Base --ftype q8_0
 ```
 
-`--modalities text,image` exports only these modalities (text always); load the model with the same ones.
+`--modalities text,image` exports only these modalities (text always): a smaller file, which loads them by default.
 
 ## Usage
 
@@ -59,8 +59,7 @@ python scripts/convert.py --model OmniDeBERTa-300M-A115M-Base --ftype 7   # q8_0
 
 omni::Options options;
 options.device = omni::Device::CUDA; // CPU, CUDA or BLAS
-options.ftype = omni::FType::Q8_0;   // the converted weights to load: FP32, FP16 or Q8_0
-omni::Model model = omni::Model::load("OmniDeBERTa-300M-A115M-Base", options);
+omni::Model model = omni::Model::load("OmniDeBERTa-300M-A115M-Base-q8_0.gguf", options);
 
 // embeddings, L2-normalized, in one space for the three modalities
 std::vector<float> a = model.embed("two cats on a blanket");
@@ -93,7 +92,7 @@ target_link_libraries(app PRIVATE omnideberta)
 
 ### Examples
 
-`build/examples/<name>_example <model> [cpu|cuda|blas] [--ftype fp32|fp16|q8_0]`:
+`build/examples/<name>_example <model.gguf> [cpu|cuda|blas]`:
 
 | Example | What it shows |
 |---|---|

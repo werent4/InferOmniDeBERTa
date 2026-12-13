@@ -2,7 +2,7 @@
 // OmniDeBERTa inference (ggml): embeddings, descriptions, transcripts, referring segmentation and masked words
 // for text, images and audio.
 //
-//   omni::Model model = omni::Model::load("OmniDeBERTa-300M-A115M-Base");
+//   omni::Model model = omni::Model::load("OmniDeBERTa-300M-A115M-Base-q8_0.gguf");
 //
 //   std::vector<float> a = model.embed("two cats on a blanket");
 //   std::vector<float> b = model.embed(omni::loadImage("cats.png"));
@@ -33,7 +33,7 @@ enum class Device {
     BLAS  // needs ggml built with GGML_BLAS=ON
 };
 
-// type of the converted weights: gguf/ggml-<part>-<fp32|fp16|q8_0>.bin (scripts/convert.py --ftype 0|1|7)
+// type of the converted weights (scripts/convert.py --ftype fp32|fp16|q8_0): the matrices in it, the rest f32
 enum class FType {
     FP32,
     FP16,
@@ -181,7 +181,6 @@ inline float similarity(const std::vector<float>& a, const std::vector<float>& b
 
 struct Options {
     Device device = Device::CPU;
-    FType ftype = FType::FP32;
     std::vector<Modality> modalities; // the modalities to load, text always; none: all of config.json
     int n_threads = 0; // CPU threads, 0: the ggml default
 };
@@ -247,7 +246,7 @@ void setLogCallback(LogCallback callback);
 
 class Model {
 public:
-    // path: the HF model directory with gguf/ (scripts/convert.py)
+    // path: the .gguf file of scripts/convert.py (the weights, the configs and the tokenizer of a checkpoint)
     static Model load(const std::string& path, const Options& options = {});
 
     Model(Model&&) noexcept;
@@ -277,6 +276,9 @@ public:
 
     bool supports(Task task) const;
     bool supportsFillMask() const;
+
+    // the type of the weights of the loaded file
+    FType ftype() const;
 
     // low level: one forward pass (describe / transcribe: the generation loop) with the raw outputs (and the
     // timings, built with -DOMNI_TIMINGS=ON)

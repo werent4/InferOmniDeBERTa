@@ -1,6 +1,5 @@
 #include "encoder.h"
 #include "ggml_utils.h"
-#include "log.h"
 #include <cstdio>
 #include <cmath>
 #include <cstdlib>
@@ -16,7 +15,8 @@
 namespace omni {
 
 Encoder::Encoder(
-    const std::string& model_path,
+    const std::map<std::string, ggml_tensor*>& tensors,
+    const deberta_hparams& hparams,
     int image_token_id,
     int audio_token_id,
     bool modal_experts,
@@ -29,8 +29,7 @@ Encoder::Encoder(
     int num_mel_bins,
     const std::vector<Modality>& modalities
 )
-    : m_path(model_path)
-    , m_imageTokenId(image_token_id)
+    : m_imageTokenId(image_token_id)
     , m_audioTokenId(audio_token_id)
     , m_modalExperts(modal_experts)
     , m_expertRoutedTokenIds(expert_routed_token_ids)
@@ -45,62 +44,29 @@ Encoder::Encoder(
         throw std::invalid_argument("Encoder: relative_2d_stride " + std::to_string(m_relative2dStride)
             + " is less than the number of patch columns " + std::to_string(m_imageSize / m_patchSize));
 
-    // as HF _keys_to_ignore_on_load_unexpected: no stem and no experts for a modality the model is built without
-    for (Modality modality : { Modality::IMAGE, Modality::AUDIO }) {
-        if (std::find(modalities.begin(), modalities.end(), modality) != modalities.end()) continue;
-        const std::string name = to_string(modality);
-        m_model.skip.push_back("embeddings." + name + "_stem.");
-        m_model.skip.push_back("." + name + "_intermediate.");
-        m_model.skip.push_back("." + name + "_output.");
-    }
-
-    FILE* f = fopen(model_path.c_str(), "rb");
-    if (!f) throw std::runtime_error("Encoder: failed to open " + model_path);
-
+    m_model.tensors = tensors;
+    m_model.hparams = hparams;
     std::string error;
-    if (!deberta_load_hparams(f, m_model.hparams, error)) {
-        fclose(f);
-        throw std::runtime_error("Encoder: failed to read the header of " + model_path + ": " + error);
-    }
-    // as OmniDebertaEncoder: the attention span is position_buckets
-    if (m_model.hparams.position_buckets < 1) {
-        fclose(f);
-        throw std::runtime_error("Encoder: position_buckets < 1 is not supported");
-    }
-
-    m_model.wtype = deberta_ftype_to_ggml_type(m_model.hparams.ftype);
-    if (m_model.wtype == GGML_TYPE_COUNT) {
-        fclose(f);
-        throw std::runtime_error("Encoder: invalid ftype " + std::to_string(m_model.hparams.ftype));
-    }
-
-    struct ggml_init_params params = {
-        .mem_size   = omni_deberta_max_tensors(m_model.hparams) * ggml_tensor_overhead(),
-        .mem_buffer = NULL,
-        .no_alloc   = true,
-    };
-    m_model.ctx = ggml_init(params);
-    if (!m_model.ctx) {
-        fclose(f);
-        throw std::runtime_error("Encoder: failed to init ggml context");
-    }
-
-    if (!omni_deberta_create_weights_tensors(f, &m_model, error)) {
-        fclose(f);
-        throw std::runtime_error("Encoder: failed to read " + model_path + ": " + error);
-    }
-    fclose(f);
+    if (!deberta_check_hparams(m_model.hparams, error) || !omni_deberta_check_tensors(&m_model, error))
+        throw std::runtime_error("Encoder: " + error);
 
     for (Modality modality : modalities) {
         if (modality == Modality::TEXT) continue;
         if (m_model.tensors.find("embeddings." + to_string(modality) + "_stem.layer_norm.weight") == m_model.tensors.end())
-            throw std::runtime_error("Encoder: " + model_path + " has no " + to_string(modality) + " stem");
+            throw std::runtime_error("Encoder: the model file has no " + to_string(modality) + " stem");
     }
 }
 
-Encoder::~Encoder() {
-    if (m_model.ctx) ggml_free(m_model.ctx);
-    if (m_model.buffer_w) ggml_backend_buffer_free(m_model.buffer_w);
+std::vector<std::string> Encoder::skippedTensors(const std::vector<Modality>& modalities) {
+    std::vector<std::string> skip;
+    for (Modality modality : { Modality::IMAGE, Modality::AUDIO }) {
+        if (std::find(modalities.begin(), modalities.end(), modality) != modalities.end()) continue;
+        const std::string name = to_string(modality);
+        skip.push_back("embeddings." + name + "_stem.");
+        skip.push_back("." + name + "_intermediate.");
+        skip.push_back("." + name + "_output.");
+    }
+    return skip;
 }
 
 void Encoder::precomputeIndices(int seq_len) {
@@ -289,26 +255,6 @@ void Encoder::prepare(const InferInput& input) {
 
     precomputeIndices(seq_len);
     computeGridIndices(seq_len, batch_size);
-}
-
-void Encoder::allocateAndLoad(ggml_backend_t backend) {
-    m_model.buffer_w = ggml_backend_alloc_ctx_tensors(m_model.ctx, backend);
-    if (!m_model.buffer_w)
-        throw std::runtime_error("Encoder: failed to allocate backend buffer");
-
-    FILE* f = fopen(m_path.c_str(), "rb");
-    if (!f) throw std::runtime_error("Encoder: failed to open " + m_path);
-
-    std::string error;
-    if (!omni_deberta_load_weights_tensors(f, &m_model, error)) {
-        fclose(f);
-        throw std::runtime_error("Encoder: failed to load " + m_path + ": " + error);
-    }
-    fclose(f);
-
-    logMessage(LogLevel::INFO, "Encoder: loaded %zu tensors (%s, %.1f MB) on %s\n",
-               m_model.tensors.size(), ggml_type_name(m_model.wtype),
-               ggml_backend_buffer_get_size(m_model.buffer_w) / (1024.0 * 1024.0), ggml_backend_name(backend));
 }
 
 void Encoder::setInputs(ggml_cgraph* gf, const InferInput& input) {

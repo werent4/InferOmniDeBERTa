@@ -13,7 +13,6 @@
 #endif
 #include <cmath>
 #include <filesystem>
-#include <fstream>
 #include <numeric>
 #include <stdexcept>
 
@@ -21,19 +20,27 @@ namespace omni {
 
 namespace {
 
-std::string ggmlPath(const std::string& model_path, const std::string& part, FType ftype) {
-    return model_path + "/gguf/ggml-" + part + "-" + to_string(ftype) + ".bin";
+// omnideberta.format_version of the GGUF files this library reads (scripts/convert.py FORMAT_VERSION)
+const uint32_t FORMAT_VERSION = 1;
+
+// general.file_type (as llama.cpp) -> the type of the converted weights
+FType ftypeFromFileType(uint32_t file_type) {
+    switch (file_type) {
+        case 0: return FType::FP32;
+        case 1: return FType::FP16;
+        case 7: return FType::Q8_0;
+        default: throw std::runtime_error("Model: unknown general.file_type " + std::to_string(file_type));
+    }
 }
 
-std::shared_ptr<Tokenizer> loadTokenizer(const std::string& path) {
-    std::ifstream f(path);
-    if (!f) throw std::runtime_error("Model: failed to open " + path);
-    std::string blob((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-    return std::make_shared<Tokenizer>(blob);
+bool hasPrefix(const std::map<std::string, ggml_tensor*>& tensors, const std::string& prefix) {
+    auto it = tensors.lower_bound(prefix);
+    return it != tensors.end() && it->first.compare(0, prefix.size(), prefix) == 0;
 }
 
-bool contains(const std::vector<Modality>& modalities, Modality modality) {
-    return std::find(modalities.begin(), modalities.end(), modality) != modalities.end();
+template <typename T, typename V>
+bool contains(const std::vector<T>& values, const V& value) {
+    return std::find(values.begin(), values.end(), value) != values.end();
 }
 
 float iou(const Box& a, const Box& b) {
@@ -46,6 +53,7 @@ float iou(const Box& a, const Box& b) {
 
 struct Model::Impl {
     Config config;
+    FType ftype = FType::FP32;
     std::shared_ptr<Tokenizer> tokenizer;
     std::unique_ptr<Preprocessor> pre;
     std::unique_ptr<Runtime> runtime;
@@ -67,19 +75,30 @@ Model& Model::operator=(Model&&) noexcept = default;
 Model::~Model() = default;
 
 Model Model::load(const std::string& path, const Options& options) {
+    if (!std::filesystem::is_regular_file(path))
+        throw std::runtime_error("Model: " + path + " not found: give the .gguf file of scripts/convert.py");
+    auto weights = std::make_unique<Weights>(path);
+    const std::string architecture = weights->getString("general.architecture");
+    if (architecture != "omnideberta")
+        throw std::runtime_error("Model: " + path + " is a " + architecture + " model, not an OmniDeBERTa one");
+    const uint32_t version = weights->getUint32("omnideberta.format_version");
+    if (version != FORMAT_VERSION)
+        throw std::runtime_error("Model: " + path + " has format version " + std::to_string(version) + ", this library reads "
+            + std::to_string(FORMAT_VERSION) + ": convert the model with its scripts/convert.py");
+
     auto impl = std::make_unique<Impl>();
-    impl->config = Config::fromDir(path);
+    impl->config = Config::fromJson(
+        weights->getString("omnideberta.config"),
+        weights->getString("omnideberta.processor_config"),
+        weights->has("omnideberta.generation_config") ? weights->getString("omnideberta.generation_config") : ""
+    );
+    impl->ftype = ftypeFromFileType(weights->getUint32("general.file_type"));
     const Config& cfg = impl->config;
     const std::vector<Modality> modalities = cfg.resolveModalities(options.modalities);
     const bool has_images = contains(modalities, Modality::IMAGE);
     const bool has_audio = contains(modalities, Modality::AUDIO);
 
-    const std::string encoder_path = ggmlPath(path, "encoder_model", options.ftype);
-    if (!std::filesystem::exists(encoder_path))
-        throw std::runtime_error("Model: " + encoder_path + " not found, convert the model first: "
-            "python scripts/convert.py --model " + path + " --ftype <0|1|7>");
-
-    auto tokenizer = loadTokenizer(path + "/tokenizer.json");
+    auto tokenizer = std::make_shared<Tokenizer>(weights->getString("omnideberta.tokenizer"));
     impl->tokenizer = tokenizer;
 
     std::unique_ptr<ImageProcessor> image_processor;
@@ -127,8 +146,25 @@ Model Model::load(const std::string& path, const Options& options) {
     );
     impl->post = std::make_unique<Postprocessor>(tokenizer);
 
+    // the tensors of the modalities to load; the segmentation head works on images
+    std::vector<std::string> skip = Encoder::skippedTensors(modalities);
+    if (!has_images) skip.push_back("segment_");
+    weights->createTensors(skip);
+    const std::map<std::string, ggml_tensor*>& tensors = weights->tensors();
+
+    deberta_hparams hparams = {};
+    hparams.max_position_embeddings = cfg.m_maxPositionEmbeddings;
+    hparams.hidden_size = cfg.m_hiddenSize;
+    hparams.num_attention_heads = cfg.m_numAttentionHeads;
+    hparams.num_hidden_layers = cfg.m_numHiddenLayers;
+    hparams.position_buckets = cfg.m_positionBuckets;
+    hparams.max_relative_positions = cfg.m_maxRelativePositions;
+    hparams.layer_norm_eps = cfg.m_layerNormEps;
+    hparams.pos_att_flags = (contains(cfg.m_posAttType, "c2p") ? 1 : 0) | (contains(cfg.m_posAttType, "p2c") ? 2 : 0);
+
     auto encoder = std::make_unique<Encoder>(
-        encoder_path,
+        tensors,
+        hparams,
         cfg.m_imageTokenId,
         cfg.m_audioTokenId,
         cfg.m_modalExperts,
@@ -143,13 +179,13 @@ Model Model::load(const std::string& path, const Options& options) {
     );
 
     // embed: the state of the first [EMBED] (embed_token_pooling) or of [CLS] -> pooler -> L2 normalize
-    auto embed_head = std::make_unique<EmbedHead>(ggmlPath(path, "pooler", options.ftype), cfg.m_embedTokenPooling, cfg.m_embedTokenId);
+    auto embed_head = std::make_unique<EmbedHead>(tensors, cfg.m_embedTokenPooling, cfg.m_embedTokenId);
 
+    // the heads the checkpoint has (the embedders have none)
     std::unique_ptr<SegmentHead> segment_head;
-    const std::string segment_path = ggmlPath(path, "segment_head", options.ftype);
-    if (has_images && std::filesystem::exists(segment_path)) {
+    if (hasPrefix(tensors, "segment_")) {
         segment_head = std::make_unique<SegmentHead>(
-            segment_path,
+            tensors,
             cfg.m_segmentTokenId,
             cfg.m_imageTokenId,
             cfg.m_imageSize,
@@ -162,15 +198,18 @@ Model Model::load(const std::string& path, const Options& options) {
 
     // the logits at the [MASK] tokens: masked word prediction and generation
     std::unique_ptr<LMHead> lm_head;
-    const std::string lm_path = ggmlPath(path, "lm_head", options.ftype);
-    if (std::filesystem::exists(lm_path)) {
-        lm_head = std::make_unique<LMHead>(lm_path, encoder->wordEmbeddings(), cfg.m_maskTokenId, cfg.m_layerNormEps);
+    if (hasPrefix(tensors, "lm_head.")) {
+        lm_head = std::make_unique<LMHead>(tensors, encoder->wordEmbeddings(), cfg.m_maskTokenId, cfg.m_layerNormEps);
 
         if (cfg.m_generationConfig) {
             // the word of every token for the repetition penalty (HF compares token ids only without the penalty)
             std::vector<int32_t> word_keys;
-            if (cfg.m_generationConfig->m_repetitionPenalty > 1.0)
-                word_keys = Generator::loadWordKeys(path + "/gguf/word_keys.json");
+            if (cfg.m_generationConfig->m_repetitionPenalty > 1.0) {
+                word_keys = weights->getInt32Array("omnideberta.word_keys");
+                if ((int64_t)word_keys.size() != encoder->wordEmbeddings()->ne[1])
+                    throw std::runtime_error("Model: " + path + " has " + std::to_string(word_keys.size())
+                        + " word keys for a vocabulary of " + std::to_string(encoder->wordEmbeddings()->ne[1]));
+            }
 
             const int patches_per_image = (cfg.m_imageSize / cfg.m_patchSize) * (cfg.m_imageSize / cfg.m_patchSize);
             impl->generator = std::make_unique<Generator>(
@@ -191,6 +230,7 @@ Model Model::load(const std::string& path, const Options& options) {
     impl->runtime = std::make_unique<Runtime>(
         options.device,
         options.n_threads,
+        std::move(weights),
         std::move(encoder),
         std::move(embed_head),
         std::move(segment_head),
@@ -380,6 +420,10 @@ bool Model::supports(Task task) const {
         case Task::SEGMENT: return m_impl->runtime->hasSegmentHead();
         default: return false;
     }
+}
+
+FType Model::ftype() const {
+    return m_impl->ftype;
 }
 
 bool Model::supportsFillMask() const {
