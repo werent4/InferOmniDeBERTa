@@ -21,7 +21,8 @@ int main(int argc, char* argv[]) {
     silence.sampling_rate = 16000;
     silence.waveform.assign(16000, 0.0f);
 
-    std::vector<std::vector<float>> texts = model.embedBatch({"a red square", "silence"});
+    // the texts are the queries, the image and the clip what they search
+    std::vector<std::vector<float>> texts = model.embedBatch({QUERY_PROMPT + "a red square", QUERY_PROMPT + "silence"});
     std::vector<float> image = model.embed(redImage());
     std::vector<float> clip = model.embed(silence);
 

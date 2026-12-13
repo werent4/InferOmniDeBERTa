@@ -11,6 +11,11 @@
 #define OMNI_ASSETS_DIR "examples/assets"
 #endif
 
+// search: the prompts of the checkpoint (config_sentence_transformers.json) go into the texts of the queries and
+// the documents; without them the embeddings are raw and search is worse
+inline const std::string QUERY_PROMPT = "task: search result | query: ";
+inline const std::string DOCUMENT_PROMPT = "title: none | text: ";
+
 inline omni::Device parseDevice(const std::string& deviceStr) {
     if (deviceStr == "cuda" || deviceStr == "CUDA") return omni::Device::CUDA;
     if (deviceStr == "cpu"  || deviceStr == "CPU")  return omni::Device::CPU;

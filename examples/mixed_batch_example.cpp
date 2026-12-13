@@ -17,14 +17,18 @@ int main(int argc, char* argv[]) {
     omni::Image cats = omni::loadImage(assets_dir + "/cats.png");
     omni::Audio speech = omni::loadWav(assets_dir + "/speech.wav");
 
-    auto queries = model.embedBatch({"cats on a blanket", "a man giving a speech", "a city council meeting"});
+    auto queries = model.embedBatch({
+        QUERY_PROMPT + "cats on a blanket",
+        QUERY_PROMPT + "a man giving a speech",
+        QUERY_PROMPT + "a city council meeting"
+    });
 
     // one batch of documents of any modality, the parts of every sample in order
     auto documents = model.embedBatch({
         cats,
         {cats, "Two cats are sleeping."},
         speech,
-        "The council voted to add three new bus lines.",
+        DOCUMENT_PROMPT + "The council voted to add three new bus lines.",
         {"Look at this", cats, "and listen to this", speech}
     });
 

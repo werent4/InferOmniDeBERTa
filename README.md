@@ -68,6 +68,10 @@ std::vector<float> a = model.embed("two cats on a blanket");
 std::vector<float> b = model.embed(omni::loadImage("cats.png"));
 float score = omni::similarity(a, b);
 
+// search: the prompts of the checkpoint go into the text itself
+std::vector<float> q = model.embed("task: search result | query: " + query);
+std::vector<float> d = model.embed("title: none | text: " + document);
+
 // generation, segmentation and masked words (300M-A115M-Base)
 std::string caption = model.describe(omni::loadImage("cats.png"));
 std::string text = model.transcribe(omni::loadWav("speech.wav"));
@@ -77,6 +81,10 @@ std::vector<omni::Prediction> words = model.fillMask("Paris is the [MASK] of Fra
 
 - A sample is one input: a text, an image, an audio clip or several of them in order (`{"Look at this", image}`).
   The `*Batch` methods (`embedBatch`, `describeBatch`, ...) run several samples in one forward pass.
+- `embed` encodes the text as it is, without the task prompts of the checkpoint. For search, put them into the text,
+  as above: `task: search result | query: ` before a query, `title: none | text: ` before a document. With them the
+  embeddings match the checkpoint's in sentence-transformers; without them they are raw and search is worse. The
+  prompts of the other tasks are in `config_sentence_transformers.json` of the checkpoint.
 - `Options::modalities` loads only the modalities you need (text always); `Options::n_threads` sets the CPU threads.
 - `model.supports(task)` says what the loaded checkpoint can do; `model.run` gives the raw outputs and the timings.
 - The messages of the library and of ggml go to stderr; `omni::setLogCallback` sends them elsewhere (a callback that
