@@ -220,9 +220,17 @@ struct Result {
     std::string text; // describe / transcribe
 };
 
+// where the time of a Model::run went
+struct Timings {
+    double preprocess_ms = 0;  // tokenizer, image resize, log-mel features
+    double forward_ms = 0;     // the forward pass of the graph, inputs and outputs copied (describe / transcribe: the generation loop)
+    double postprocess_ms = 0; // embeddings, masks, decoded text
+};
+
 struct Results {
     std::vector<Result> samples;
     Outputs outputs;
+    Timings timings;
 };
 
 class Model {

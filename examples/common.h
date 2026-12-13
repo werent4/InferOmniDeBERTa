@@ -40,6 +40,21 @@ inline omni::FType takeFType(int& argc, char** argv) {
     return ftype;
 }
 
+// takes "<name> <value>" out of the arguments; fallback without it
+inline std::string takeOption(int& argc, char** argv, const std::string& name, const std::string& fallback) {
+    std::string value = fallback;
+    int kept = 1;
+    for (int i = 1; i < argc; i++) {
+        if (name == argv[i] && i + 1 < argc) {
+            value = argv[++i];
+            continue;
+        }
+        argv[kept++] = argv[i];
+    }
+    argc = kept;
+    return value;
+}
+
 // "text,image" -> { TEXT, IMAGE }
 inline std::vector<omni::Modality> parseModalities(const std::string& list) {
     std::vector<omni::Modality> modalities;
