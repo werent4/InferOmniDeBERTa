@@ -81,7 +81,8 @@ static ggml_tensor* deberta_gather_rel_pos(ggml_context* ctx, ggml_tensor* src, 
     const int64_t n_heads = src->ne[2];
     const int64_t batch_size = src->ne[3];
 
-    if (idx->ne[2] == 1) {
+    // batch 1 takes the other branch: ggml_cont splits the threads over ne[1] of its source, here the batch (one thread)
+    if (idx->ne[2] == 1 && batch_size > 1) {
         ggml_tensor* rows = ggml_cont(ctx, ggml_permute(ctx, src, 2, 3, 0, 1)); // [heads, batch, n_pos, seq]
         rows = ggml_reshape_3d(ctx, rows, n_heads * batch_size, n_pos, seq);
         ggml_tensor* out = ggml_get_rows(ctx, rows, idx); // [heads * batch, seq, seq]

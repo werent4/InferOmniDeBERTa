@@ -18,6 +18,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 # dependencies: set before their option() calls, which keep an existing cache value
 set(ENABLE_CJSON_TEST OFF CACHE BOOL "Enable building cJSON test")
+set(GGML_LLAMAFILE_DEFAULT ON)
 add_subdirectory(thirdparty)
 
 # src
