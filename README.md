@@ -15,6 +15,8 @@ on CPU, CUDA and BLAS. One encoder for the three modalities, weights in fp32, fp
 
 ## Build
 
+Platforms: Linux. Windows: in progress.
+
 Requirements: CMake 3.20+, a C++17 compiler and Rust (`cargo`, for the tokenizer of
 [tokenizers-cpp](https://github.com/mlc-ai/tokenizers-cpp)). The dependencies are git submodules:
 
