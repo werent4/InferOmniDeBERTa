@@ -56,8 +56,9 @@ target_include_directories(omnideberta
         thirdparty/stb
 )
 
+# tokenizers_c: the C API of the Rust tokenizer (src/tokenizer.h), built by cargo
 target_link_libraries(omnideberta PRIVATE
-    tokenizers_cpp
+    tokenizers_c
     ggml
     cjson
 )
