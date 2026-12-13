@@ -35,7 +35,7 @@ cmake --build build -j
 - The libraries are static by default (`-DBUILD_SHARED_LIBS=ON` for shared ones); `-DOMNI_BUILD_EXAMPLES=OFF` skips
   the examples.
 - `-DOMNI_TIMINGS=ON` measures the preprocessing, the forward pass and the postprocessing of `Model::run`
-  (`Results::timings`); off, the timing code is not compiled in. The benchmark needs it.
+  (`Results::timings`); off, the timing code is not compiled in and the timings stay zeros. The benchmark needs it.
 
 ## Convert a checkpoint
 
@@ -78,6 +78,8 @@ std::vector<omni::Prediction> words = model.fillMask("Paris is the [MASK] of Fra
   The `*Batch` methods (`embedBatch`, `describeBatch`, ...) run several samples in one forward pass.
 - `Options::modalities` loads only the modalities you need (text always); `Options::n_threads` sets the CPU threads.
 - `model.supports(task)` says what the loaded checkpoint can do; `model.run` gives the raw outputs and the timings.
+- The messages of the library and of ggml go to stderr; `omni::setLogCallback` sends them elsewhere (a callback that
+  does nothing silences them). Errors are exceptions that say what went wrong.
 - Images: PNG or JPEG. Audio: mono 16-bit PCM WAV at 16 kHz.
 - A `Model` is not thread-safe: one call at a time.
 

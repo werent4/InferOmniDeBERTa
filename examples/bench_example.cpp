@@ -6,10 +6,6 @@
 #include <iostream>
 #include <sstream>
 
-#ifndef OMNI_TIMINGS
-#error "bench_example reads Results::timings: build with -DOMNI_TIMINGS=ON"
-#endif
-
 // One input (a .txt text, an image or a .wav clip, made by `python benchmarks/bench_onnx.py inputs`), embedded
 // `--repeats` times after a warm-up run, in a model loaded for that modality only; `--batch N` runs N copies of it in
 // one call.
@@ -108,6 +104,10 @@ int main(int argc, char* argv[]) {
 
     resetPeakMemory();
     omni::Results results = model.run(input); // warm-up
+    if (results.timings.forward_ms <= 0.0) {
+        std::cerr << "bench_example reads Results::timings: build with -DOMNI_TIMINGS=ON\n";
+        return 1;
+    }
     std::vector<double> total, forward, preprocess;
     for (int r = 0; r < repeats; r++) {
         const auto start = std::chrono::steady_clock::now();

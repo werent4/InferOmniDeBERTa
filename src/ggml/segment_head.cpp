@@ -25,8 +25,9 @@ SegmentHead::SegmentHead(
     , m_boxHead(box_head)
     , m_layerNormEps(layer_norm_eps)
 {
-    if (!ggml_weights_file_create(path, m_weights))
-        throw std::runtime_error("SegmentHead: failed to read " + path);
+    std::string error;
+    if (!ggml_weights_file_create(path, m_weights, error))
+        throw std::runtime_error("SegmentHead: failed to read " + path + ": " + error);
 
     std::vector<std::string> prefixes;
     if (m_headDim > 0) prefixes = { "segment_query.", "segment_key." };
@@ -55,8 +56,9 @@ SegmentHead::~SegmentHead() {
 }
 
 void SegmentHead::allocateAndLoad(ggml_backend_t backend) {
-    if (!ggml_weights_file_load(m_path, m_weights, backend))
-        throw std::runtime_error("SegmentHead: failed to load " + m_path);
+    std::string error;
+    if (!ggml_weights_file_load(m_path, m_weights, backend, error))
+        throw std::runtime_error("SegmentHead: failed to load " + m_path + ": " + error);
 }
 
 bool SegmentHead::prepare(const InferInput& input) {

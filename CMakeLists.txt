@@ -29,6 +29,7 @@ add_library(omnideberta
     src/preprocessor.cpp
     src/postprocessor.cpp
     src/generator.cpp
+    src/log.cpp
     src/ggml/runtime.cpp
     src/ggml/encoder.cpp
     src/ggml/omni_deberta.cpp
@@ -61,9 +62,9 @@ target_link_libraries(omnideberta PRIVATE
     cjson
 )
 
-# public: omnideberta.h declares Results::timings only with it
+# private: Results::timings is always declared, the library fills it only with OMNI_TIMINGS
 if (OMNI_TIMINGS)
-    target_compile_definitions(omnideberta PUBLIC OMNI_TIMINGS)
+    target_compile_definitions(omnideberta PRIVATE OMNI_TIMINGS)
 endif()
 
 if (OMNI_BUILD_EXAMPLES)

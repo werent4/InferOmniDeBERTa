@@ -8,7 +8,7 @@
 #include "ggml-cpu.h"
 
 // tensors the text path needs; image / audio stems and experts are checked when the graph uses them
-static bool omni_deberta_check_tensors(const omni_deberta_model* model) {
+static bool omni_deberta_check_tensors(const omni_deberta_model* model, std::string& error) {
     std::vector<std::string> required = {
         "embeddings.word_embeddings.weight",
         "embeddings.embed_proj.weight",
@@ -33,33 +33,37 @@ static bool omni_deberta_check_tensors(const omni_deberta_model* model) {
         for (const char* name : layer_tensors)
             required.push_back("encoder.layer." + std::to_string(il) + "." + name);
 
-    bool ok = true;
+    // the first missing one and how many
+    std::string first;
+    size_t n_missing = 0;
     for (const auto& name : required) {
-        if (model->tensors.find(name) == model->tensors.end()) {
-            fprintf(stderr, "%s: tensor '%s' is missing in model file\n", __func__, name.c_str());
-            ok = false;
-        }
+        if (model->tensors.find(name) != model->tensors.end()) continue;
+        if (n_missing++ == 0) first = name;
     }
-    return ok;
+    if (n_missing > 0) {
+        error = string_format("tensor '%s' is missing in model file (%zu missing)", first.c_str(), n_missing);
+        return false;
+    }
+    return true;
 }
 
-bool omni_deberta_create_weights_tensors(FILE* f, omni_deberta_model* model) {
+bool omni_deberta_create_weights_tensors(FILE* f, omni_deberta_model* model, std::string& error) {
     if (!f) {
-        fprintf(stderr, "%s: failed to open file\n", __func__);
+        error = "failed to open the file";
         return false;
     }
     if (!ggml_weights_create_tensors(f, DEBERTA_HEADER_SIZE * sizeof(int), model->ctx, model->tensors, model->skip,
-                                     omni_deberta_max_tensors(model->hparams)))
+                                     omni_deberta_max_tensors(model->hparams), error))
         return false;
-    return omni_deberta_check_tensors(model);
+    return omni_deberta_check_tensors(model, error);
 }
 
-bool omni_deberta_load_weights_tensors(FILE* f, omni_deberta_model* model) {
+bool omni_deberta_load_weights_tensors(FILE* f, omni_deberta_model* model, std::string& error) {
     if (!f) {
-        fprintf(stderr, "%s: failed to open file\n", __func__);
+        error = "failed to open the file";
         return false;
     }
-    return ggml_weights_load_tensors(f, DEBERTA_HEADER_SIZE * sizeof(int), model->tensors, model->buffer_w, model->skip);
+    return ggml_weights_load_tensors(f, DEBERTA_HEADER_SIZE * sizeof(int), model->tensors, model->buffer_w, model->skip, error);
 }
 
 static ggml_tensor* omni_deberta_layer_norm(ggml_context* cctx, ggml_tensor* x, ggml_tensor* w, ggml_tensor* b, float eps) {

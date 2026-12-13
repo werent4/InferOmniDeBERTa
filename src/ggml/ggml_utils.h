@@ -1,8 +1,25 @@
 #pragma once
+#include <cstdarg>
+#include <cstdio>
 #include <cstring>
 #include <cmath>
 #include <algorithm>
+#include <string>
 #include "ggml.h"
+
+// printf into a string: the errors of the weights loaders, which the callers throw
+static std::string string_format(const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    va_list args_copy;
+    va_copy(args_copy, args);
+    const int size = vsnprintf(NULL, 0, format, args);
+    va_end(args);
+    std::string text(size > 0 ? size : 0, '\0');
+    vsnprintf(text.data(), text.size() + 1, format, args_copy);
+    va_end(args_copy);
+    return text;
+}
 
 #define DPRINT_3d(name, a, b) \
     fprintf(stderr, "[%s:%d] %s: a=[%lld,%lld,%lld] b=[%lld,%lld,%lld]\n", \

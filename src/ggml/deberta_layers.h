@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdio>
+#include <string>
 #include <vector>
 #include "ggml.h"
 #include "ggml-backend.h"
@@ -43,7 +44,8 @@ static ggml_type deberta_ftype_to_ggml_type(int ftype) {
     }
 }
 
-bool deberta_load_hparams(FILE* f, deberta_hparams& hparams);
+// false: error says why
+bool deberta_load_hparams(FILE* f, deberta_hparams& hparams, std::string& error);
 
 // HF build_relative_position + the c2p clamp: gather index of the relative position rel_pos (query - key) in
 // [0, 2 * span); p2c takes the index of -rel_pos

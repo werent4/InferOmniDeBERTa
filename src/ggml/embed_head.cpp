@@ -12,8 +12,9 @@ EmbedHead::EmbedHead(const std::string& path, bool token_pooling, int embed_toke
 {
     if (m_tokenPooling && m_embedTokenId < 0)
         throw std::invalid_argument("EmbedHead: token pooling needs a token id");
-    if (!ggml_weights_file_create(path, m_weights))
-        throw std::runtime_error("EmbedHead: failed to read " + path);
+    std::string error;
+    if (!ggml_weights_file_create(path, m_weights, error))
+        throw std::runtime_error("EmbedHead: failed to read " + path + ": " + error);
     for (const char* name : { "pooler.weight", "pooler.bias" }) {
         if (m_weights.tensors.find(name) == m_weights.tensors.end())
             throw std::runtime_error(std::string("EmbedHead: ") + path + " has no " + name);
@@ -25,8 +26,9 @@ EmbedHead::~EmbedHead() {
 }
 
 void EmbedHead::allocateAndLoad(ggml_backend_t backend) {
-    if (!ggml_weights_file_load(m_path, m_weights, backend))
-        throw std::runtime_error("EmbedHead: failed to load " + m_path);
+    std::string error;
+    if (!ggml_weights_file_load(m_path, m_weights, backend, error))
+        throw std::runtime_error("EmbedHead: failed to load " + m_path + ": " + error);
 }
 
 bool EmbedHead::prepare(const InferInput& input) {

@@ -1,5 +1,6 @@
 #include "encoder.h"
 #include "ggml_utils.h"
+#include "log.h"
 #include <cstdio>
 #include <cmath>
 #include <cstdlib>
@@ -56,9 +57,10 @@ Encoder::Encoder(
     FILE* f = fopen(model_path.c_str(), "rb");
     if (!f) throw std::runtime_error("Encoder: failed to open " + model_path);
 
-    if (!deberta_load_hparams(f, m_model.hparams)) {
+    std::string error;
+    if (!deberta_load_hparams(f, m_model.hparams, error)) {
         fclose(f);
-        throw std::runtime_error("Encoder: failed to load hparams");
+        throw std::runtime_error("Encoder: failed to read the header of " + model_path + ": " + error);
     }
     // as OmniDebertaEncoder: the attention span is position_buckets
     if (m_model.hparams.position_buckets < 1) {
@@ -83,9 +85,9 @@ Encoder::Encoder(
         throw std::runtime_error("Encoder: failed to init ggml context");
     }
 
-    if (!omni_deberta_create_weights_tensors(f, &m_model)) {
+    if (!omni_deberta_create_weights_tensors(f, &m_model, error)) {
         fclose(f);
-        throw std::runtime_error("Encoder: failed to create weight tensors");
+        throw std::runtime_error("Encoder: failed to read " + model_path + ": " + error);
     }
     fclose(f);
 
@@ -297,15 +299,16 @@ void Encoder::allocateAndLoad(ggml_backend_t backend) {
     FILE* f = fopen(m_path.c_str(), "rb");
     if (!f) throw std::runtime_error("Encoder: failed to open " + m_path);
 
-    if (!omni_deberta_load_weights_tensors(f, &m_model)) {
+    std::string error;
+    if (!omni_deberta_load_weights_tensors(f, &m_model, error)) {
         fclose(f);
-        throw std::runtime_error("Encoder: failed to load weights");
+        throw std::runtime_error("Encoder: failed to load " + m_path + ": " + error);
     }
     fclose(f);
 
-    fprintf(stderr, "Encoder: loaded %zu tensors (%s, %.1f MB) on %s\n",
-            m_model.tensors.size(), ggml_type_name(m_model.wtype),
-            ggml_backend_buffer_get_size(m_model.buffer_w) / (1024.0 * 1024.0), ggml_backend_name(backend));
+    logMessage(LogLevel::INFO, "Encoder: loaded %zu tensors (%s, %.1f MB) on %s\n",
+               m_model.tensors.size(), ggml_type_name(m_model.wtype),
+               ggml_backend_buffer_get_size(m_model.buffer_w) / (1024.0 * 1024.0), ggml_backend_name(backend));
 }
 
 void Encoder::setInputs(ggml_cgraph* gf, const InferInput& input) {

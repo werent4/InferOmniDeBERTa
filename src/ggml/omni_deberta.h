@@ -69,9 +69,10 @@ struct omni_deberta_ctx {
     int n_audio_tokens = 0; // of all clips
 };
 
-bool omni_deberta_create_weights_tensors(FILE* f, omni_deberta_model* model);
+// false: error says why
+bool omni_deberta_create_weights_tensors(FILE* f, omni_deberta_model* model, std::string& error);
 
-bool omni_deberta_load_weights_tensors(FILE* f, omni_deberta_model* model);
+bool omni_deberta_load_weights_tensors(FILE* f, omni_deberta_model* model, std::string& error);
 
 // graph inputs filled by omni::Encoder::setInputs:
 //   "input_ids" I32 [seq, batch], "attention_masks" F32 [seq, batch] (0 / -INF): created by omni::Encoder::build

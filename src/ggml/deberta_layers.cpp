@@ -3,15 +3,15 @@
 #include <algorithm>
 #include <cmath>
 
-bool deberta_load_hparams(FILE* f, deberta_hparams& hparams) {
+bool deberta_load_hparams(FILE* f, deberta_hparams& hparams, std::string& error) {
     if (!f) {
-        fprintf(stderr, "%s: failed to open file\n", __func__);
+        error = "failed to open the file";
         return false;
     }
 
     int magic;
     if (fread(&magic, sizeof(int), 1, f) != 1 || magic != 0x67676d6c) {
-        fprintf(stderr, "%s: invalid magic\n", __func__);
+        error = "invalid magic, not a weights file of scripts/convert.py";
         return false;
     }
 
@@ -31,7 +31,7 @@ bool deberta_load_hparams(FILE* f, deberta_hparams& hparams) {
     n_read += fread(&hparams.layer_norm_eps,          sizeof(float), 1, f);
     n_read += fread(&hparams.pos_att_flags,           sizeof(int),   1, f);
     if (n_read != DEBERTA_HEADER_SIZE - 1) {
-        fprintf(stderr, "%s: truncated header\n", __func__);
+        error = "truncated header";
         return false;
     }
 
@@ -40,8 +40,8 @@ bool deberta_load_hparams(FILE* f, deberta_hparams& hparams) {
         hparams.max_relative_positions = hparams.max_position_embeddings;
     }
     if (hparams.num_attention_heads < 1 || hparams.hidden_size % hparams.num_attention_heads != 0) {
-        fprintf(stderr, "%s: hidden_size %d is not a multiple of num_attention_heads %d\n",
-                __func__, hparams.hidden_size, hparams.num_attention_heads);
+        error = string_format("hidden_size %d is not a multiple of num_attention_heads %d",
+                              hparams.hidden_size, hparams.num_attention_heads);
         return false;
     }
 

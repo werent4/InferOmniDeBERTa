@@ -10,8 +10,9 @@ LMHead::LMHead(const std::string& path, ggml_tensor* word_embeddings, int mask_t
     , m_maskTokenId(mask_token_id)
     , m_layerNormEps(layer_norm_eps)
 {
-    if (!ggml_weights_file_create(path, m_weights))
-        throw std::runtime_error("LMHead: failed to read " + path);
+    std::string error;
+    if (!ggml_weights_file_create(path, m_weights, error))
+        throw std::runtime_error("LMHead: failed to read " + path + ": " + error);
     for (const char* name : { "lm_head.dense.weight", "lm_head.dense.bias", "lm_head.LayerNorm.weight", "lm_head.LayerNorm.bias", "lm_head.bias" }) {
         if (m_weights.tensors.find(name) == m_weights.tensors.end())
             throw std::runtime_error(std::string("LMHead: ") + path + " has no " + name);
@@ -23,8 +24,9 @@ LMHead::~LMHead() {
 }
 
 void LMHead::allocateAndLoad(ggml_backend_t backend) {
-    if (!ggml_weights_file_load(m_path, m_weights, backend))
-        throw std::runtime_error("LMHead: failed to load " + m_path);
+    std::string error;
+    if (!ggml_weights_file_load(m_path, m_weights, backend, error))
+        throw std::runtime_error("LMHead: failed to load " + m_path + ": " + error);
 }
 
 bool LMHead::prepare(const InferInput& input) {

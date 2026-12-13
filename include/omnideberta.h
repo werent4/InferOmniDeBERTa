@@ -17,6 +17,7 @@
 // ({"Look at this", image}). The *Batch methods run several samples in one forward pass.
 // A Model is not thread-safe: one call at a time.
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <map>
 #include <memory>
@@ -218,22 +219,31 @@ struct Result {
     std::string text; // describe / transcribe
 };
 
-#ifdef OMNI_TIMINGS
-// where the time of a Model::run went (built with -DOMNI_TIMINGS=ON)
+// where the time of a Model::run went: measured only by the library built with -DOMNI_TIMINGS=ON, zeros otherwise
 struct Timings {
     double preprocess_ms = 0;  // tokenizer, image resize, log-mel features
     double forward_ms = 0;     // the forward pass of the graph, inputs and outputs copied (describe / transcribe: the generation loop)
     double postprocess_ms = 0; // embeddings, masks, decoded text
 };
-#endif
 
 struct Results {
     std::vector<Result> samples;
     Outputs outputs;
-#ifdef OMNI_TIMINGS
     Timings timings;
-#endif
 };
+
+enum class LogLevel {
+    DEBUG,
+    INFO,
+    WARN,
+    ERROR
+};
+
+// where the messages of the library and of ggml go (one callback for the process: it sets ggml_log_set), the text as
+// ggml gives it, a line ends with '\n'; nullptr: stderr, the default. A callback that does nothing silences them.
+// Set it before Model::load, not during a call
+using LogCallback = std::function<void(LogLevel level, const std::string& text)>;
+void setLogCallback(LogCallback callback);
 
 class Model {
 public:
