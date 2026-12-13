@@ -5,6 +5,8 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(OMNI_BUILD_EXAMPLES ON CACHE BOOL "Whether to build the examples")
 
+option(OMNI_TIMINGS "Measure the time of Model::run (Results::timings)" OFF)
+
 # Release unless asked otherwise (single-config generators)
 if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
@@ -59,6 +61,11 @@ target_link_libraries(omnideberta PRIVATE
     ggml
     cjson
 )
+
+# public: omnideberta.h declares Results::timings only with it
+if (OMNI_TIMINGS)
+    target_compile_definitions(omnideberta PUBLIC OMNI_TIMINGS)
+endif()
 
 if (OMNI_BUILD_EXAMPLES)
     add_subdirectory(examples)

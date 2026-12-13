@@ -220,17 +220,21 @@ struct Result {
     std::string text; // describe / transcribe
 };
 
-// where the time of a Model::run went
+#ifdef OMNI_TIMINGS
+// where the time of a Model::run went (built with -DOMNI_TIMINGS=ON)
 struct Timings {
     double preprocess_ms = 0;  // tokenizer, image resize, log-mel features
     double forward_ms = 0;     // the forward pass of the graph, inputs and outputs copied (describe / transcribe: the generation loop)
     double postprocess_ms = 0; // embeddings, masks, decoded text
 };
+#endif
 
 struct Results {
     std::vector<Result> samples;
     Outputs outputs;
+#ifdef OMNI_TIMINGS
     Timings timings;
+#endif
 };
 
 class Model {
@@ -267,7 +271,8 @@ public:
     bool supports(Task task) const;
     bool supportsFillMask() const;
 
-    // low level: one forward pass (describe / transcribe: the generation loop) with the raw outputs
+    // low level: one forward pass (describe / transcribe: the generation loop) with the raw outputs (and the
+    // timings, built with -DOMNI_TIMINGS=ON)
     Results run(const Input& input, float threshold = 0.0f);
 
     // token ids (e.g. the argmax of mask_logits) -> text

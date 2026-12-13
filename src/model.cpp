@@ -8,7 +8,9 @@
 #include "image_utils.h"
 #include "audio_utils.h"
 #include <algorithm>
+#ifdef OMNI_TIMINGS
 #include <chrono>
+#endif
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -50,10 +52,12 @@ struct Model::Impl {
     std::unique_ptr<Runtime> runtime;
     std::unique_ptr<Postprocessor> post;
     std::unique_ptr<Generator> generator; // nullptr: no describe / transcribe
+#ifdef OMNI_TIMINGS
+    Timings timings; // of the last forward: the preprocessing and forward times (Model::run adds the postprocessing)
+#endif
 
-    // the forward pass of the batch (describe / transcribe: the generation loop); tokenized: the preprocessed batch;
-    // timings (optional): the preprocessing and forward times
-    Outputs forward(const Input& input, InferInput& tokenized, Timings* timings = nullptr);
+    // the forward pass of the batch (describe / transcribe: the generation loop); tokenized: the preprocessed batch
+    Outputs forward(const Input& input, InferInput& tokenized);
     // the texts of a describe / transcribe batch
     std::vector<std::string> generate(const std::vector<Sample>& samples, Task task);
     // the top_k words of the logits of one [MASK]
@@ -202,7 +206,7 @@ Model Model::load(const std::string& path, const Options& options) {
     return Model(std::move(impl));
 }
 
-Outputs Model::Impl::forward(const Input& input, InferInput& tokenized, Timings* timings) {
+Outputs Model::Impl::forward(const Input& input, InferInput& tokenized) {
     if (input.task == Task::DESCRIBE || input.task == Task::TRANSCRIBE) {
         if (!generator)
             throw std::runtime_error("Model: " + to_string(input.task) + " needs the checkpoint with the LM head and generation_config.json");
@@ -210,19 +214,23 @@ Outputs Model::Impl::forward(const Input& input, InferInput& tokenized, Timings*
     if (input.task == Task::SEGMENT && !runtime->hasSegmentHead())
         throw std::runtime_error("Model: segment needs the checkpoint with the segmentation head, loaded with the image modality");
 
+#ifdef OMNI_TIMINGS
     const auto start = std::chrono::steady_clock::now();
+#endif
     tokenized = pre->run(input);
+#ifdef OMNI_TIMINGS
     const auto preprocessed = std::chrono::steady_clock::now();
+#endif
 
     // describe / transcribe: the generator loop of forward passes ("sequences", "scores")
     Outputs outputs = input.task == Task::DESCRIBE || input.task == Task::TRANSCRIBE
         ? generator->generate(*runtime, tokenized) : runtime->infer(tokenized);
 
-    if (timings) {
-        using ms = std::chrono::duration<double, std::milli>;
-        timings->preprocess_ms = ms(preprocessed - start).count();
-        timings->forward_ms = ms(std::chrono::steady_clock::now() - preprocessed).count();
-    }
+#ifdef OMNI_TIMINGS
+    using ms = std::chrono::duration<double, std::milli>;
+    timings.preprocess_ms = ms(preprocessed - start).count();
+    timings.forward_ms = ms(std::chrono::steady_clock::now() - preprocessed).count();
+#endif
     return outputs;
 }
 
@@ -387,14 +395,17 @@ bool Model::supportsFillMask() const {
 
 Results Model::run(const Input& input, float threshold) {
     InferInput tokenized;
-    Timings timings;
-    Outputs outputs = m_impl->forward(input, tokenized, &timings);
+    Outputs outputs = m_impl->forward(input, tokenized);
 
+#ifdef OMNI_TIMINGS
     const auto start = std::chrono::steady_clock::now();
+#endif
     Results results = m_impl->post->run(outputs, input, threshold);
-    timings.postprocess_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+#ifdef OMNI_TIMINGS
+    m_impl->timings.postprocess_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    results.timings = m_impl->timings;
+#endif
     results.outputs = std::move(outputs);
-    results.timings = timings;
     return results;
 }
 

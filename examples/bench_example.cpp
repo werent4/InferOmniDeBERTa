@@ -6,15 +6,20 @@
 #include <iostream>
 #include <sstream>
 
-// One input (a .txt text, an image or a .wav clip, made by `python scripts/bench_onnx.py inputs`), embedded `--repeats`
-// times after a warm-up run, in a model loaded for that modality only; `--batch N` runs N copies of it in one call.
+#ifndef OMNI_TIMINGS
+#error "bench_example reads Results::timings: build with -DOMNI_TIMINGS=ON"
+#endif
+
+// One input (a .txt text, an image or a .wav clip, made by `python benchmarks/bench_onnx.py inputs`), embedded
+// `--repeats` times after a warm-up run, in a model loaded for that modality only; `--batch N` runs N copies of it in
+// one call.
 // Prints one JSON line:
 //   ms, forward_ms: the median of the whole call (preprocessing included) and of the forward pass of the graph alone,
-//   for the whole batch
+//   for the whole batch; preprocess_ms: the median of the preprocessing (Results::timings.preprocess_ms)
 //   load_s: the seconds to load the model
 //   load_peak_mb, run_peak_mb: the peak RSS while loading / while running, minus the RSS before loading
 //   steady_mb: the Pss after the runs minus the Pss before loading (what the loaded model keeps)
-// --dump <file.npy> saves the embedding for `python scripts/bench_onnx.py compare`.
+// --dump <file.npy> saves the embedding for `python benchmarks/bench_onnx.py compare`.
 
 // MB of a field of /proc/self/status (VmRSS now, VmHWM the peak) or /proc/self/smaps_rollup (Pss), Linux
 static double memoryMb(const std::string& file, const std::string& field) {
@@ -104,12 +109,13 @@ int main(int argc, char* argv[]) {
 
     resetPeakMemory();
     omni::Results results = model.run(input); // warm-up
-    std::vector<double> total, forward;
+    std::vector<double> total, forward, preprocess;
     for (int r = 0; r < repeats; r++) {
         const auto start = std::chrono::steady_clock::now();
         results = model.run(input);
         total.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
         forward.push_back(results.timings.forward_ms);
+        preprocess.push_back(results.timings.preprocess_ms);
     }
     const double run_peak = peakMb() - rss_base;
     const double steady = pssMb() - pss_base;
@@ -120,9 +126,9 @@ int main(int argc, char* argv[]) {
     char line[640];
     snprintf(line, sizeof(line),
         "{\"engine\": \"omnideberta\", \"variant\": \"%s\", \"device\": \"%s\", \"threads\": %d, \"batch\": %d, \"input\": \"%s\", "
-        "\"ms\": %.1f, \"forward_ms\": %.1f, \"load_s\": %.2f, \"load_peak_mb\": %.0f, \"run_peak_mb\": %.0f, \"steady_mb\": %.0f}",
+        "\"ms\": %.1f, \"forward_ms\": %.1f, \"preprocess_ms\": %.2f, \"load_s\": %.2f, \"load_peak_mb\": %.0f, \"run_peak_mb\": %.0f, \"steady_mb\": %.0f}",
         omni::to_string(ftype).c_str(), omni::to_string(options.device).c_str(), threads, batch, name.c_str(),
-        median(total), median(forward), load_s, load_peak, run_peak, steady);
+        median(total), median(forward), median(preprocess), load_s, load_peak, run_peak, steady);
     std::cout << line << "\n";
     return 0;
 }
