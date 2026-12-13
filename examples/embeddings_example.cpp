@@ -3,10 +3,14 @@
 
 int main(int argc, char* argv[]) {
     const omni::FType ftype = takeFType(argc, argv);
+    const bool quiet = takeFlag(argc, argv, "--quiet");
     if (argc < 2) {
-        std::cerr << "Usage: embeddings_example <model_path> [device=cpu|cuda|blas] [modalities=text,image,audio] [--ftype fp32|fp16|q8_0]\n";
+        std::cerr << "Usage: embeddings_example <model_path> [device=cpu|cuda|blas] [modalities=text,image,audio] [--ftype fp32|fp16|q8_0] [--quiet]\n";
         return 1;
     }
+
+    // --quiet: no messages of the library and of ggml, only the results
+    if (quiet) omni::setLogCallback([](omni::LogLevel, const std::string&) {});
 
     omni::Options options;
     options.ftype = ftype;

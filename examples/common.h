@@ -55,6 +55,21 @@ inline std::string takeOption(int& argc, char** argv, const std::string& name, c
     return value;
 }
 
+// takes the flag <name> out of the arguments; whether it was there
+inline bool takeFlag(int& argc, char** argv, const std::string& name) {
+    bool found = false;
+    int kept = 1;
+    for (int i = 1; i < argc; i++) {
+        if (name == argv[i]) {
+            found = true;
+            continue;
+        }
+        argv[kept++] = argv[i];
+    }
+    argc = kept;
+    return found;
+}
+
 // "text,image" -> { TEXT, IMAGE }
 inline std::vector<omni::Modality> parseModalities(const std::string& list) {
     std::vector<omni::Modality> modalities;

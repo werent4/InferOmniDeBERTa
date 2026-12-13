@@ -40,6 +40,11 @@ static size_t ggml_weights_record_nbytes(const ggml_weights_record& rec) {
     return ggml_row_size((ggml_type)rec.type, rec.ne[0]) * rec.ne[1] * rec.ne[2] * rec.ne[3];
 }
 
+// skips the data of the record; false past the end of the file, where fseek itself does not fail
+static bool ggml_weights_skip_data(FILE* f, const ggml_weights_record& rec, long file_size) {
+    return fseek(f, ggml_weights_record_nbytes(rec), SEEK_CUR) == 0 && ftell(f) <= file_size;
+}
+
 static bool ggml_weights_skipped(const std::vector<std::string>& skip, const std::string& name) {
     for (const auto& part : skip)
         if (name.find(part) != std::string::npos) return true;
@@ -55,13 +60,15 @@ bool ggml_weights_create_tensors(
     size_t max_tensors,
     std::string& error
 ) {
+    fseek(f, 0, SEEK_END);
+    const long file_size = ftell(f);
     fseek(f, offset, SEEK_SET);
     ggml_weights_record rec;
     int status;
     while ((status = ggml_weights_read_record(f, rec)) == 1) {
         if (ggml_weights_skipped(skip, rec.name)) {
-            if (fseek(f, ggml_weights_record_nbytes(rec), SEEK_CUR) != 0) {
-                error = string_format("failed to skip data of tensor '%s'", rec.name.c_str());
+            if (!ggml_weights_skip_data(f, rec, file_size)) {
+                error = string_format("truncated data of tensor '%s'", rec.name.c_str());
                 return false;
             }
             continue;
@@ -92,8 +99,8 @@ bool ggml_weights_create_tensors(
         ggml_set_name(tensor, rec.name.c_str());
         tensors[rec.name] = tensor;
 
-        if (fseek(f, ggml_weights_record_nbytes(rec), SEEK_CUR) != 0) {
-            error = string_format("failed to skip data of tensor '%s'", rec.name.c_str());
+        if (!ggml_weights_skip_data(f, rec, file_size)) {
+            error = string_format("truncated data of tensor '%s'", rec.name.c_str());
             return false;
         }
     }
