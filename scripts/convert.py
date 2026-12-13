@@ -171,17 +171,14 @@ def write_encoder_header(fout):
     fout.write(struct.pack("i", pos_att_flags))
 
 
-# backbone: model.embeddings.* / model.encoder.* -> embeddings.* / encoder.*
 export_part("encoder_model", ("model.embeddings.", "model.encoder."), "model.", write_encoder_header)
 
-# pooler: model.pooler.* -> pooler.*
 export_part("pooler", ("model.pooler.",), "model.", write_magic)
 
 # word prediction head, shared by OmniDebertaForMaskedLM (describe) and OmniDebertaForCTC (transcribe);
 # its decoder weight is word_embeddings (tie_word_embeddings)
 export_part("lm_head", ("lm_head.",), "", write_magic)
 
-# segmentation heads (segment)
 export_part("segment_head", ("segment_query.", "segment_key.", "segment_box.") if "image" in modalities else (), "", write_magic)
 
 # repetition penalty of the mask-predict generation: the word of every token (HF word_keys), one file for every ftype
@@ -196,7 +193,6 @@ if any(name.startswith("lm_head.") for name in checkpoint.keys()):
         json.dump({"vocab_size": hparams["vocab_size"], "word_keys": word_keys}, f, separators=(",", ":"))
     print(f"word_keys: {len(word_keys)} ids written to {fname}")
 
-# report checkpoint tensors that went nowhere
 exported_prefixes = ("model.embeddings.", "model.encoder.", "model.pooler.", "lm_head.", "segment_query.", "segment_key.", "segment_box.")
 unexported = [name for name in checkpoint.keys() if not name.startswith(exported_prefixes)]
 if unexported:

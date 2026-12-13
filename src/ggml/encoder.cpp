@@ -328,7 +328,6 @@ void Encoder::setInputs(ggml_cgraph* gf, const InferInput& input) {
                                 seq_len * sizeof(float));
     }
 
-    // prepared in prepare() for this batch
     ggml_tensor* modality_t = ggml_graph_get_tensor(gf, "omni_modality_ids");
     ggml_backend_tensor_set(modality_t, m_modalityIds.data(), 0, m_modalityIds.size() * sizeof(int32_t));
 
@@ -402,7 +401,7 @@ std::vector<float> Encoder::patchify(const std::vector<float>& pixel_values) con
 }
 
 ggml_tensor* Encoder::build(ggml_context* ctx, int seq_len, int batch_size) {
-    // the expert groups (and later the image / audio stems) shape the graph: prepared for this batch in prepare()
+    // the expert groups and the image / audio stems shape the graph: prepared for this batch in prepare()
     if ((int)m_modalityIds.size() != seq_len * batch_size || m_cached_seq != seq_len)
         throw std::runtime_error("Encoder: prepare() was not called for this batch");
 

@@ -201,7 +201,6 @@ Preprocessor::Preprocessor(
     , m_generationConfig(std::move(generation_config))
     , m_maxPositionEmbeddings(max_position_embeddings)
 {
-    // as OmniDebertaProcessor: special tokens are looked up in the tokenizer by name
     m_padTokenId = tokenToId("[PAD]");
     m_bosTokenId = tokenToId("[CLS]");
     m_eosTokenId = tokenToId("[SEP]");
@@ -478,7 +477,6 @@ void Preprocessor::padInputFeatures(const std::vector<std::vector<float>>& clips
         max_frames = std::max(max_frames, (int)(clip.size() / num_mel_bins));
     }
 
-    // padded frames take the feature extractor's padding_value
     output.input_features.assign(clips.size() * max_frames * num_mel_bins, m_audioPaddingValue);
     output.num_frames.reserve(clips.size());
     for (size_t c = 0; c < clips.size(); c++) {

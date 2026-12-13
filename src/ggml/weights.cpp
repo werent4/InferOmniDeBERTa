@@ -7,7 +7,6 @@ static bool ggml_weights_supported_type(int type) {
     return type == GGML_TYPE_F32 || type == GGML_TYPE_F16 || type == GGML_TYPE_Q8_0;
 }
 
-// tensor record header: n_dims, name_len, ggml type, dims (ne[0] first), name
 struct ggml_weights_record {
     int n_dims;
     int type;
@@ -101,7 +100,7 @@ bool ggml_weights_create_tensors(
         return false;
     }
 
-    fseek(f, 0, SEEK_SET); // reset file pointer to the beginning
+    fseek(f, 0, SEEK_SET);
     return true;
 }
 
@@ -155,13 +154,12 @@ bool ggml_weights_load_tensors(
         }
 
         if (is_host) {
-            // for some backends such as CPU and Metal, the tensor data is in system memory and we can read directly into it
+            // host memory (CPU, Metal): read straight into the tensor
             if (fread(tensor->data, 1, nbytes, f) != nbytes) {
                 fprintf(stderr, "%s: truncated data of tensor '%s'\n", __func__, rec.name.c_str());
                 return false;
             }
         } else {
-            // read into a temporary buffer first, then copy to device memory
             read_buf.resize(nbytes);
             if (fread(read_buf.data(), 1, nbytes, f) != nbytes) {
                 fprintf(stderr, "%s: truncated data of tensor '%s'\n", __func__, rec.name.c_str());
@@ -180,7 +178,7 @@ bool ggml_weights_load_tensors(
         return false;
     }
 
-    fseek(f, 0, SEEK_SET); // reset file pointer to the beginning
+    fseek(f, 0, SEEK_SET);
     return true;
 }
 

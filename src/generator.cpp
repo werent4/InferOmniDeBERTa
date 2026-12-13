@@ -173,7 +173,6 @@ void Generator::step(Row& row, const std::vector<const float*>& logits, size_t v
         const int i = open[k];
         const bool repeated = m_config.m_dropRepeatedSlots && repeats(ids, start + i, raw[k]);
         if (best[k] == m_blankTokenId || repeated) {
-            // a slot too many: remove it
             ids.erase(ids.begin() + start + i);
             row.probs.erase(row.probs.begin() + i);
         } else {
@@ -198,7 +197,6 @@ Outputs Generator::generate(Runtime& runtime, const InferInput& prompt) const {
     const size_t n_clips = prompt.num_frames.size();
     const size_t clip_values = n_clips ? prompt.input_features.size() / n_clips : 0;
 
-    // per sequence: its tokens, its media and its slots
     std::vector<Row> rows(batch);
     size_t image_index = 0, clip_index = 0;
     for (size_t b = 0; b < batch; b++) {
@@ -238,7 +236,6 @@ Outputs Generator::generate(Runtime& runtime, const InferInput& prompt) const {
             live.push_back(b);
 
     while (!live.empty()) {
-        // the unfinished sequences with their media, padded to the longest
         InferInput input;
         input.task = prompt.task;
         size_t width = 0;

@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-// the examples' assets (examples/assets), set by examples/CMakeLists.txt
+// set by examples/CMakeLists.txt
 #ifndef OMNI_ASSETS_DIR
 #define OMNI_ASSETS_DIR "examples/assets"
 #endif
@@ -69,7 +69,6 @@ inline std::vector<omni::Modality> parseModalities(const std::string& list) {
     return modalities;
 }
 
-// a red 320x240 image
 inline omni::Image redImage() {
     omni::Image image;
     image.width = 320;

@@ -95,7 +95,6 @@ Config Config::fromDir(const std::string& model_dir) {
         cfg.m_modalities.push_back(modalityFromString(modality));
     }
 
-    // image / audio preprocessing parameters live in processor_config.json next to config.json
     JsonPtr processor_root = parseJsonFile(model_dir + "/processor_config.json");
     const auto has = [&](Modality modality) {
         return std::find(cfg.m_modalities.begin(), cfg.m_modalities.end(), modality) != cfg.m_modalities.end();
@@ -107,7 +106,6 @@ Config Config::fromDir(const std::string& model_dir) {
         cfg.m_audioProcessorConfig = parseAudioProcessorConfig(JsonParser::getObject(processor_root.get(), "feature_extractor"));
     }
 
-    // describe / transcribe parameters: generation_config.json next to config.json (the checkpoints with the LM head)
     const std::string generation_config_path = model_dir + "/generation_config.json";
     if (std::ifstream(generation_config_path)) {
         cfg.m_generationConfig = parseGenerationConfig(parseJsonFile(generation_config_path).get());

@@ -45,7 +45,7 @@ bool deberta_load_hparams(FILE* f, deberta_hparams& hparams) {
         return false;
     }
 
-    fseek(f, 0, SEEK_SET); // move file pointer to the beginning of file
+    fseek(f, 0, SEEK_SET);
     return true;
 }
 
@@ -139,7 +139,6 @@ ggml_tensor* deberta_build_batch_attention(
     const int n_pos = 2 * att_span;
     ggml_tensor* rel_slice = ggml_view_2d(cctx, rel_emb, rel_emb->ne[0], n_pos, rel_emb->nb[1], 0);
     
-    // c2p
     if (params.use_c2p) {
         // [2 * seq - 1] indices: the rows of every relative position, then a shift; [seq, seq(, batch)]: a gather
         const bool shift = c2p_idx->ne[1] == 1;
@@ -164,7 +163,6 @@ ggml_tensor* deberta_build_batch_attention(
         scores = ggml_add(cctx, scores, c2p);
     }
 
-    // p2c 
     if (params.use_p2c) {
         ggml_tensor* query_rows = ggml_get_rows(cctx, rel_slice, p2c_idx);
         ggml_tensor* pos_query = ggml_mul_mat(cctx, T.q_w, query_rows);

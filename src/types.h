@@ -11,7 +11,6 @@ struct InferInput {
     std::vector<std::vector<int>> input_ids;
     std::vector<std::vector<int>> attention_mask;
 
-    // media
     std::vector<float> pixel_values; // [num_images, channels, height, width]
     std::vector<float> input_features; // [num_clips, max_frames, num_mel_bins]
     std::vector<int> num_frames; // real frames per clip

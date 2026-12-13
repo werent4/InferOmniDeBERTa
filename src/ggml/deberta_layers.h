@@ -8,8 +8,7 @@
 
 #define DEBERTA_HEADER_SIZE 15 // magic + hparams of ggml-encoder_model-*.bin
 
-// ggml-encoder_model-*.bin header (scripts/deberta-to-ggml.py, omni-deberta-to-ggml.py, gliclass-instruct-to-ggml.py);
-// the other settings of a model come from its config.json
+// ggml-encoder_model-*.bin header; the other settings of a model come from its config.json
 struct deberta_hparams {
     int vocab_size;
     int max_position_embeddings;
@@ -54,7 +53,6 @@ int32_t deberta_rel_pos_index(int rel_pos, const deberta_hparams& hparams);
 // p2c r - (seq - 1)
 std::vector<int32_t> deberta_rel_pos_indices(int seq_len, const deberta_hparams& hparams, bool p2c);
 
-// settings the layer blocks need from the backbone
 struct deberta_layer_params {
     float layer_norm_eps;
     bool use_c2p;

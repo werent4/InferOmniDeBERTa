@@ -12,7 +12,7 @@ processor = AutoProcessor.from_pretrained(model_id)
 model = AutoModel.from_pretrained(model_id, device_map="auto", dtype=torch.float32)
 
 image = Image.new("RGB", (320, 240), "red")
-speech = np.zeros(16000, dtype=np.float32)  # 1 s at 16 kHz
+speech = np.zeros(16000, dtype=np.float32)
 
 with torch.inference_mode():
     texts = model(**processor(text=["a red square", "silence"], return_tensors="pt").to(model.device)).pooler_output

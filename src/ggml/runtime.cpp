@@ -102,7 +102,6 @@ Outputs Runtime::infer(const InferInput& input) {
     const int batch_size = input.input_ids.size();
     const int seq_len = input.input_ids[0].size();
 
-    // the host side data of the batch; the heads that take part in it
     m_encoder->prepare(input);
     const bool embed = m_embedHead->prepare(input);
     const bool segment = m_segmentHead && m_segmentHead->prepare(input);
@@ -119,7 +118,7 @@ Outputs Runtime::infer(const InferInput& input) {
     if (!ctx) throw std::runtime_error("Runtime: failed to init context");
 
     std::vector<ggml_tensor*> graph_outputs;
-    ggml_tensor* hidden = m_encoder->build(ctx, seq_len, batch_size); // last_hidden_state
+    ggml_tensor* hidden = m_encoder->build(ctx, seq_len, batch_size);
     graph_outputs.push_back(hidden);
     if (embed) m_embedHead->build(ctx, hidden, graph_outputs);
     if (segment) m_segmentHead->build(ctx, hidden, graph_outputs);

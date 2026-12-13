@@ -17,9 +17,8 @@ int main(int argc, char* argv[]) {
 
     omni::Audio silence;
     silence.sampling_rate = 16000;
-    silence.waveform.assign(16000, 0.0f); // 1 s at 16 kHz
+    silence.waveform.assign(16000, 0.0f);
 
-    // a batch of two texts, then one image and one clip
     std::vector<std::vector<float>> texts = model.embedBatch({"a red square", "silence"});
     std::vector<float> image = model.embed(redImage());
     std::vector<float> clip = model.embed(silence);

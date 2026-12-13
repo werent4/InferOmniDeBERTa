@@ -48,7 +48,6 @@ bool omni_deberta_create_weights_tensors(FILE* f, omni_deberta_model* model) {
         fprintf(stderr, "%s: failed to open file\n", __func__);
         return false;
     }
-    // skip magic + hparams
     if (!ggml_weights_create_tensors(f, DEBERTA_HEADER_SIZE * sizeof(int), model->ctx, model->tensors, model->skip,
                                      omni_deberta_max_tensors(model->hparams)))
         return false;
@@ -63,7 +62,6 @@ bool omni_deberta_load_weights_tensors(FILE* f, omni_deberta_model* model) {
     return ggml_weights_load_tensors(f, DEBERTA_HEADER_SIZE * sizeof(int), model->tensors, model->buffer_w, model->skip);
 }
 
-/// batch forward
 static ggml_tensor* omni_deberta_layer_norm(ggml_context* cctx, ggml_tensor* x, ggml_tensor* w, ggml_tensor* b, float eps) {
     x = ggml_norm(cctx, x, eps);
     return ggml_add(cctx, ggml_mul(cctx, x, w), b);

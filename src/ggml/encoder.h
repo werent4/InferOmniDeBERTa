@@ -59,7 +59,7 @@ private:
     int m_numMelBins;
     omni_deberta_model m_model;
 
-    // relative position gather indices [seq, seq], cached per seq_len
+    // relative position indices [2 * seq - 1], cached per seq_len
     std::vector<int32_t> m_c2pIdx;
     std::vector<int32_t> m_p2cIdx; // only with p2c
     int m_cached_seq = 0;

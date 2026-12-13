@@ -30,7 +30,6 @@ public:
     size_t maxNodes() const { return 96; }
 
 private:
-    // LayerNorm -> fc1 -> GELU -> fc2
     ggml_tensor* mlp(ggml_context* ctx, ggml_tensor* x, const std::string& prefix) const;
 
     std::string m_path;

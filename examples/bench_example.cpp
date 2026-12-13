@@ -80,7 +80,6 @@ int main(int argc, char* argv[]) {
     options.n_threads = threads;
     options.device = (argc >= 4) ? parseDevice(argv[3]) : omni::Device::CPU;
 
-    // the input, and a model for its modality only
     omni::Input input;
     if (endsWith(input_path, ".txt")) {
         std::ifstream f(input_path);

@@ -116,7 +116,6 @@ Image loadImage(const std::string& path);
 // mono 16-bit PCM WAV
 Audio loadWav(const std::string& path);
 
-// one piece of a sample: text, an image or an audio clip
 struct Part {
     Modality type = Modality::TEXT;
     std::string text;
@@ -130,7 +129,6 @@ struct Part {
     Part(const Audio& audio) : type(Modality::AUDIO), audio(audio) {}
 };
 
-// one input of the model: its parts in order; made from a text, an image, an audio clip or {parts...}
 struct Sample {
     std::vector<Part> parts;
 
@@ -267,7 +265,6 @@ public:
     std::vector<std::vector<Prediction>> fillMask(const Sample& sample, int top_k = 5);
     std::vector<std::vector<std::vector<Prediction>>> fillMaskBatch(const std::vector<Sample>& samples, int top_k = 5);
 
-    // what the loaded checkpoint can do
     bool supports(Task task) const;
     bool supportsFillMask() const;
 

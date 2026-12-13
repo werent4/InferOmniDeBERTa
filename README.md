@@ -109,27 +109,27 @@ the checkpoint, on a laptop (Intel Core i5-13420H, NVIDIA GeForce RTX 4050 Lapto
 call (preprocessing included) and MiB, lower is better. All the inputs, the forward pass alone, the other weights and
 the method, and how to run it: [benchmarks/](benchmarks/README.md).
 
-**CPU** (8 threads)
-
-| Engine | Weights | Text 128 | Text 1024 | Image | Speech 10 s | Peak RAM, text 1024 |
-|---|---|---|---|---|---|---|
-| **OmniDeBERTa.cpp** | fp32 | 29.8 | 419.5 | 72.7 | 78.3 | 526 |
-| **OmniDeBERTa.cpp** | fp16 | 33.4 | 483.9 | 88.3 | 85.9 | 408 |
-| **OmniDeBERTa.cpp** | q8_0 | 31.8 | 484.8 | 89.0 | 85.8 | **355** |
-| ONNX Runtime | fp32 | 20.6 | 311.5 | 59.4 | 63.9 | 1290 |
-| ONNX Runtime | fp16 | 37.8 | 419.5 | 80.3 | 86.0 | 1283 |
-| ONNX Runtime | int8 W8A8 SmoothQuant | **11.9** | **239.4** | **42.5** | **60.5** | 1127 |
-
 **GPU**
 
-| Engine | Weights | Text 128 | Text 1024 | Image | Speech 10 s | GPU memory, text 1024 |
+| Engine | Weights | GPU memory, text 1024 | Text 128 | Text 1024 | Image | Speech 10 s |
 |---|---|---|---|---|---|---|
-| **OmniDeBERTa.cpp** | fp32 | 2.7 | 26.7 | 10.5 | 9.0 | 506 |
-| **OmniDeBERTa.cpp** | fp16 | **2.1** | **22.8** | 9.5 | **7.7** | 396 |
-| **OmniDeBERTa.cpp** | q8_0 | 2.2 | 22.9 | **9.3** | **7.7** | **342** |
-| ONNX Runtime | fp32 | 3.2 | 41.1 | 10.5 | 10.2 | 1130 |
-| ONNX Runtime | fp16 | 3.3 | 30.1 | 9.8 | 9.0 | 1136 |
-| ONNX Runtime | int8 W8A8 SmoothQuant | 12.8 | 100.8 | 29.2 | 42.0 | 1130 |
+| **OmniDeBERTa.cpp** | fp32 | 506 | 2.7 | 26.7 | 10.5 | 9.0 |
+| **OmniDeBERTa.cpp** | fp16 | 396 | **2.1** | **22.8** | 9.5 | **7.7** |
+| **OmniDeBERTa.cpp** | q8_0 | **342** | 2.2 | 22.9 | **9.3** | **7.7** |
+| ONNX Runtime | fp32 | 1130 | 3.2 | 41.1 | 10.5 | 10.2 |
+| ONNX Runtime | fp16 | 1136 | 3.3 | 30.1 | 9.8 | 9.0 |
+| ONNX Runtime | int8 W8A8 SmoothQuant | 1130 | 12.8 | 100.8 | 29.2 | 42.0 |
+
+**CPU** (8 threads)
+
+| Engine | Weights | Peak RAM, text 1024 | Text 128 | Text 1024 | Image | Speech 10 s |
+|---|---|---|---|---|---|---|
+| **OmniDeBERTa.cpp** | fp32 | 526 | 29.8 | 419.5 | 72.7 | 78.3 |
+| **OmniDeBERTa.cpp** | fp16 | 408 | 33.4 | 483.9 | 88.3 | 85.9 |
+| **OmniDeBERTa.cpp** | q8_0 | **355** | 31.8 | 484.8 | 89.0 | 85.8 |
+| ONNX Runtime | fp32 | 1290 | 20.6 | 311.5 | 59.4 | 63.9 |
+| ONNX Runtime | fp16 | 1283 | 37.8 | 419.5 | 80.3 | 86.0 |
+| ONNX Runtime | int8 W8A8 SmoothQuant | 1127 | **11.9** | **239.4** | **42.5** | **60.5** |
 
 ## Citation
 

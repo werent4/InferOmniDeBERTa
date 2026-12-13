@@ -92,7 +92,6 @@ public:
     std::shared_ptr<const AudioProcessorConfig> m_audioProcessorConfig;
     std::shared_ptr<const GenerationConfig> m_generationConfig; // nullptr: no describe / transcribe
 
-    // <model_dir>/config.json, processor_config.json, generation_config.json
     static Config fromDir(const std::string& model_dir);
 
     // the modalities to build the model for: the requested ones, all of the config when none

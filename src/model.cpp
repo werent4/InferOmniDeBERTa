@@ -21,7 +21,6 @@ namespace omni {
 
 namespace {
 
-// <model_path>/gguf/ggml-<part>-<fp32|fp16|q8_0>.bin
 std::string ggmlPath(const std::string& model_path, const std::string& part, FType ftype) {
     return model_path + "/gguf/ggml-" + part + "-" + to_string(ftype) + ".bin";
 }
@@ -56,11 +55,9 @@ struct Model::Impl {
     Timings timings; // of the last forward: the preprocessing and forward times (Model::run adds the postprocessing)
 #endif
 
-    // the forward pass of the batch (describe / transcribe: the generation loop); tokenized: the preprocessed batch
+    // describe / transcribe: the generation loop; tokenized: the preprocessed batch
     Outputs forward(const Input& input, InferInput& tokenized);
-    // the texts of a describe / transcribe batch
     std::vector<std::string> generate(const std::vector<Sample>& samples, Task task);
-    // the top_k words of the logits of one [MASK]
     std::vector<Prediction> topK(const float* logits, size_t vocab, int top_k);
 };
 
@@ -82,7 +79,6 @@ Model Model::load(const std::string& path, const Options& options) {
         throw std::runtime_error("Model: " + encoder_path + " not found, convert the model first: "
             "python scripts/convert.py --model " + path + " --ftype <0|1|7>");
 
-    // preprocessing: the image / audio processors only for the modalities the model is built for
     auto tokenizer = loadTokenizer(path + "/tokenizer.json");
     impl->tokenizer = tokenizer;
 
@@ -131,7 +127,6 @@ Model Model::load(const std::string& path, const Options& options) {
     );
     impl->post = std::make_unique<Postprocessor>(tokenizer);
 
-    // the graph: encoder + embed head; the segmentation and LM heads only for the checkpoints that have them
     auto encoder = std::make_unique<Encoder>(
         encoder_path,
         cfg.m_imageTokenId,
@@ -150,7 +145,6 @@ Model Model::load(const std::string& path, const Options& options) {
     // embed: the state of the first [EMBED] (embed_token_pooling) or of [CLS] -> pooler -> L2 normalize
     auto embed_head = std::make_unique<EmbedHead>(ggmlPath(path, "pooler", options.ftype), cfg.m_embedTokenPooling, cfg.m_embedTokenId);
 
-    // segment: only the checkpoints with the head (not the embedders), for a model built with images
     std::unique_ptr<SegmentHead> segment_head;
     const std::string segment_path = ggmlPath(path, "segment_head", options.ftype);
     if (has_images && std::filesystem::exists(segment_path)) {
@@ -166,13 +160,12 @@ Model Model::load(const std::string& path, const Options& options) {
         );
     }
 
-    // masked word prediction (and generation): the logits at the [MASK] tokens, only the checkpoints with the head
+    // the logits at the [MASK] tokens: masked word prediction and generation
     std::unique_ptr<LMHead> lm_head;
     const std::string lm_path = ggmlPath(path, "lm_head", options.ftype);
     if (std::filesystem::exists(lm_path)) {
         lm_head = std::make_unique<LMHead>(lm_path, encoder->wordEmbeddings(), cfg.m_maskTokenId, cfg.m_layerNormEps);
 
-        // describe / transcribe: only with generation_config.json
         if (cfg.m_generationConfig) {
             // the word of every token for the repetition penalty (HF compares token ids only without the penalty)
             std::vector<int32_t> word_keys;

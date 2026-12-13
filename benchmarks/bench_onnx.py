@@ -116,7 +116,6 @@ def make_inputs(args):
     shutil.copy(os.path.join(ASSETS, "cats.png"), os.path.join(args.out, "image.png"))
     manifest["image.png"] = {"modality": "image", "source": "cats.png 640x480"}
 
-    # speech: the two clips one after the other, repeated and cut to s seconds
     speech = np.concatenate([load_wav(os.path.join(ASSETS, name)) for name in ("speech.wav", "supervisor.wav")])
     for s in SPEECH_SECONDS:
         samples = np.tile(speech, s * 16000 // len(speech) + 1)[: s * 16000]

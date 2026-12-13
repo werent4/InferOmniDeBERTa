@@ -9,7 +9,7 @@
 
 #define OMNI_DEBERTA_MAX_NODES 8192
 
-// header of ggml-encoder_model-*.bin: deberta_hparams (scripts/omni-deberta-to-ggml.py);
+// header of ggml-encoder_model-*.bin: deberta_hparams;
 // the OmniDeBERTa specific settings (stems, experts, 2-D positions) come from Config (config.json)
 
 // tensors of ggml-encoder_model-*.bin when the model is built for all modalities:
@@ -25,14 +25,14 @@ enum omni_deberta_modality : int32_t {
     OMNI_DEBERTA_AUDIO = 2,
 };
 
-#define OMNI_DEBERTA_N_EXPERTS 3 // text, image, audio
+#define OMNI_DEBERTA_N_EXPERTS 3
 
 // feed-forward expert of every token, grouped for the layers (HF OmniDebertaExpertRouting);
 // built on CPU from the batch, used by every layer
 struct omni_deberta_routing {
     std::vector<int32_t> order;   // flattened token indices (t + b * seq), sorted by expert (stable)
     std::vector<int32_t> inverse; // where every token sits in order
-    int counts[OMNI_DEBERTA_N_EXPERTS] = {0, 0, 0}; // tokens per expert
+    int counts[OMNI_DEBERTA_N_EXPERTS] = {0, 0, 0};
 
     // all tokens go to one expert: no reordering needed
     int single_expert() const {
@@ -73,7 +73,6 @@ bool omni_deberta_create_weights_tensors(FILE* f, omni_deberta_model* model);
 
 bool omni_deberta_load_weights_tensors(FILE* f, omni_deberta_model* model);
 
-// batch
 // graph inputs filled by omni::Encoder::setInputs:
 //   "input_ids" I32 [seq, batch], "attention_masks" F32 [seq, batch] (0 / -INF): created by omni::Encoder::build
 //   "omni_modality_ids" I32 [seq * batch], "omni_token_mask" F32 [1, seq, batch] (0 / 1)

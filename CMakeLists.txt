@@ -23,7 +23,6 @@ set(ENABLE_CJSON_TEST OFF CACHE BOOL "Enable building cJSON test")
 set(GGML_LLAMAFILE_DEFAULT ON)
 add_subdirectory(thirdparty)
 
-# src
 add_library(omnideberta
     src/model.cpp
     src/config.cpp
