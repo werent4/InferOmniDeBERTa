@@ -1,5 +1,6 @@
 #pragma once
 #include "types.h"
+#include "weights.h"
 #include "encoder.h"
 #include "embed_head.h"
 #include "segment_head.h"
@@ -18,6 +19,7 @@ public:
     Runtime(
         Device device,
         int n_threads, // CPU threads, 0: the ggml default
+        std::unique_ptr<Weights> weights, // the tensors of the encoder and the heads, loaded on the backend here
         std::unique_ptr<Encoder> encoder,
         std::unique_ptr<EmbedHead> embed_head,
         std::unique_ptr<SegmentHead> segment_head, // nullptr: the checkpoint has no segmentation head
@@ -42,6 +44,7 @@ private:
     ggml_backend_sched_t m_sched = nullptr;
     size_t m_maxNodes = 0; // graph size: the sum over the encoder and the heads
 
+    std::unique_ptr<Weights> m_weights;
     std::unique_ptr<Encoder> m_encoder;
     std::unique_ptr<EmbedHead> m_embedHead;
     std::unique_ptr<SegmentHead> m_segmentHead;

@@ -11,33 +11,16 @@
 #define OMNI_ASSETS_DIR "examples/assets"
 #endif
 
+// search: the prompts of the checkpoint (config_sentence_transformers.json) go into the texts of the queries and
+// the documents; without them the embeddings are raw and search is worse
+inline const std::string QUERY_PROMPT = "task: search result | query: ";
+inline const std::string DOCUMENT_PROMPT = "title: none | text: ";
+
 inline omni::Device parseDevice(const std::string& deviceStr) {
     if (deviceStr == "cuda" || deviceStr == "CUDA") return omni::Device::CUDA;
     if (deviceStr == "cpu"  || deviceStr == "CPU")  return omni::Device::CPU;
     if (deviceStr == "blas" || deviceStr == "BLAS") return omni::Device::BLAS;
     throw std::invalid_argument("Unknown device: " + deviceStr + ". Use 'cpu', 'cuda' or 'blas'.");
-}
-
-inline omni::FType parseFType(const std::string& ftypeStr) {
-    if (ftypeStr == "fp32") return omni::FType::FP32;
-    if (ftypeStr == "fp16") return omni::FType::FP16;
-    if (ftypeStr == "q8_0") return omni::FType::Q8_0;
-    throw std::invalid_argument("Unknown ftype: " + ftypeStr + ". Use 'fp32', 'fp16' or 'q8_0'.");
-}
-
-// takes "--ftype <fp32|fp16|q8_0>" out of the arguments (anywhere after the program name); FP32 without it
-inline omni::FType takeFType(int& argc, char** argv) {
-    omni::FType ftype = omni::FType::FP32;
-    int kept = 1;
-    for (int i = 1; i < argc; i++) {
-        if (std::string(argv[i]) == "--ftype" && i + 1 < argc) {
-            ftype = parseFType(argv[++i]);
-            continue;
-        }
-        argv[kept++] = argv[i];
-    }
-    argc = kept;
-    return ftype;
 }
 
 // takes "<name> <value>" out of the arguments; fallback without it
@@ -53,6 +36,21 @@ inline std::string takeOption(int& argc, char** argv, const std::string& name, c
     }
     argc = kept;
     return value;
+}
+
+// takes the flag <name> out of the arguments; whether it was there
+inline bool takeFlag(int& argc, char** argv, const std::string& name) {
+    bool found = false;
+    int kept = 1;
+    for (int i = 1; i < argc; i++) {
+        if (name == argv[i]) {
+            found = true;
+            continue;
+        }
+        argv[kept++] = argv[i];
+    }
+    argc = kept;
+    return found;
 }
 
 // "text,image" -> { TEXT, IMAGE }

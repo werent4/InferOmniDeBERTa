@@ -2,7 +2,7 @@
 // OmniDeBERTa inference (ggml): embeddings, descriptions, transcripts, referring segmentation and masked words
 // for text, images and audio.
 //
-//   omni::Model model = omni::Model::load("OmniDeBERTa-300M-A115M-Base");
+//   omni::Model model = omni::Model::load("OmniDeBERTa-300M-A115M-Base-q8_0.gguf");
 //
 //   std::vector<float> a = model.embed("two cats on a blanket");
 //   std::vector<float> b = model.embed(omni::loadImage("cats.png"));
@@ -17,12 +17,28 @@
 // ({"Look at this", image}). The *Batch methods run several samples in one forward pass.
 // A Model is not thread-safe: one call at a time.
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+// the API of the shared library (-DBUILD_SHARED_LIBS=ON, which defines OMNI_SHARED for its users)
+#ifdef OMNI_SHARED
+#    if defined(_WIN32) && !defined(__MINGW32__)
+#        ifdef OMNI_BUILD
+#            define OMNI_API __declspec(dllexport)
+#        else
+#            define OMNI_API __declspec(dllimport)
+#        endif
+#    else
+#        define OMNI_API __attribute__ ((visibility ("default")))
+#    endif
+#else
+#    define OMNI_API
+#endif
 
 namespace omni {
 
@@ -32,7 +48,7 @@ enum class Device {
     BLAS  // needs ggml built with GGML_BLAS=ON
 };
 
-// type of the converted weights: gguf/ggml-<part>-<fp32|fp16|q8_0>.bin (scripts/convert.py --ftype 0|1|7)
+// type of the converted weights (scripts/convert.py --ftype fp32|fp16|q8_0): the matrices in it, the rest f32
 enum class FType {
     FP32,
     FP16,
@@ -111,10 +127,10 @@ struct Audio {
 };
 
 // PNG / JPEG (stb_image)
-Image loadImage(const std::string& path);
+OMNI_API Image loadImage(const std::string& path);
 
 // mono 16-bit PCM WAV
-Audio loadWav(const std::string& path);
+OMNI_API Audio loadWav(const std::string& path);
 
 struct Part {
     Modality type = Modality::TEXT;
@@ -180,7 +196,6 @@ inline float similarity(const std::vector<float>& a, const std::vector<float>& b
 
 struct Options {
     Device device = Device::CPU;
-    FType ftype = FType::FP32;
     std::vector<Modality> modalities; // the modalities to load, text always; none: all of config.json
     int n_threads = 0; // CPU threads, 0: the ggml default
 };
@@ -218,26 +233,35 @@ struct Result {
     std::string text; // describe / transcribe
 };
 
-#ifdef OMNI_TIMINGS
-// where the time of a Model::run went (built with -DOMNI_TIMINGS=ON)
+// where the time of a Model::run went: measured only by the library built with -DOMNI_TIMINGS=ON, zeros otherwise
 struct Timings {
     double preprocess_ms = 0;  // tokenizer, image resize, log-mel features
     double forward_ms = 0;     // the forward pass of the graph, inputs and outputs copied (describe / transcribe: the generation loop)
     double postprocess_ms = 0; // embeddings, masks, decoded text
 };
-#endif
 
 struct Results {
     std::vector<Result> samples;
     Outputs outputs;
-#ifdef OMNI_TIMINGS
     Timings timings;
-#endif
 };
 
-class Model {
+enum class LogLevel {
+    DEBUG,
+    INFO,
+    WARN,
+    ERROR
+};
+
+// where the messages of the library and of ggml go (one callback for the process: it sets ggml_log_set), the text as
+// ggml gives it, a line ends with '\n'; nullptr: stderr, the default. A callback that does nothing silences them.
+// Set it before Model::load, not during a call
+using LogCallback = std::function<void(LogLevel level, const std::string& text)>;
+OMNI_API void setLogCallback(LogCallback callback);
+
+class OMNI_API Model {
 public:
-    // path: the HF model directory with gguf/ (scripts/convert.py)
+    // path: the .gguf file of scripts/convert.py (the weights, the configs and the tokenizer of a checkpoint)
     static Model load(const std::string& path, const Options& options = {});
 
     Model(Model&&) noexcept;
@@ -267,6 +291,9 @@ public:
 
     bool supports(Task task) const;
     bool supportsFillMask() const;
+
+    // the type of the weights of the loaded file
+    FType ftype() const;
 
     // low level: one forward pass (describe / transcribe: the generation loop) with the raw outputs (and the
     // timings, built with -DOMNI_TIMINGS=ON)

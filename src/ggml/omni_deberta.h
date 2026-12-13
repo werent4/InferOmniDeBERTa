@@ -9,14 +9,6 @@
 
 #define OMNI_DEBERTA_MAX_NODES 8192
 
-// header of ggml-encoder_model-*.bin: deberta_hparams;
-// the OmniDeBERTa specific settings (stems, experts, 2-D positions) come from Config (config.json)
-
-// tensors of ggml-encoder_model-*.bin when the model is built for all modalities:
-// embeddings: text 5 + image_stem 5 + audio_stem 9; encoder: rel_embeddings + LayerNorm 3;
-// per layer: attention 10 + 3 modal experts x 6 (intermediate + output)
-inline size_t omni_deberta_max_tensors(const deberta_hparams& h) { return 19 + 3 + 28 * (size_t)h.num_hidden_layers; }
-
 // HF modality ids (modeling_omni_deberta TEXT / IMAGE / AUDIO): rows of embeddings.modality_embeddings and indices
 // of the feed-forward experts, fixed by the checkpoint;
 enum omni_deberta_modality : int32_t {
@@ -42,14 +34,10 @@ struct omni_deberta_routing {
     }
 };
 
+// the weights (embeddings.*, encoder.* of the GGUF file, owned by omni::Weights) and the settings of the encoder
 struct omni_deberta_model {
-    ggml_context* ctx = NULL;
-    ggml_type wtype;
     std::map<std::string, struct ggml_tensor*> tensors;
     deberta_hparams hparams;
-    std::vector<std::string> skip; // the tensors whose name holds one of these are not loaded (modalities left out)
-
-    ggml_backend_buffer_t buffer_w = NULL;
 };
 
 struct omni_deberta_ctx {
@@ -69,9 +57,9 @@ struct omni_deberta_ctx {
     int n_audio_tokens = 0; // of all clips
 };
 
-bool omni_deberta_create_weights_tensors(FILE* f, omni_deberta_model* model);
-
-bool omni_deberta_load_weights_tensors(FILE* f, omni_deberta_model* model);
+// the tensors the text path needs; the image / audio stems and experts are checked when the graph uses them;
+// false: error says why
+bool omni_deberta_check_tensors(const omni_deberta_model* model, std::string& error);
 
 // graph inputs filled by omni::Encoder::setInputs:
 //   "input_ids" I32 [seq, batch], "attention_masks" F32 [seq, batch] (0 / -INF): created by omni::Encoder::build

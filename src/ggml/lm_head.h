@@ -1,6 +1,8 @@
 #pragma once
 #include "types.h"
-#include "weights.h"
+#include "ggml.h"
+#include "ggml-backend.h"
+#include <map>
 #include <string>
 #include <vector>
 
@@ -11,10 +13,8 @@ namespace omni {
 class LMHead {
 public:
     // word_embeddings: the decoder, a weight of the encoder (Encoder::wordEmbeddings)
-    LMHead(const std::string& path, ggml_tensor* word_embeddings, int mask_token_id, float layer_norm_eps);
-    ~LMHead();
+    LMHead(const std::map<std::string, ggml_tensor*>& tensors, ggml_tensor* word_embeddings, int mask_token_id, float layer_norm_eps);
 
-    void allocateAndLoad(ggml_backend_t backend);
     // false: the batch has no [MASK] token (nor lm_head_positions)
     bool prepare(const InferInput& input);
     void build(ggml_context* ctx, ggml_tensor* hidden, std::vector<ggml_tensor*>& outputs);
@@ -22,11 +22,10 @@ public:
     size_t maxNodes() const { return 32; }
 
 private:
-    std::string m_path;
+    std::map<std::string, ggml_tensor*> m_tensors; // of the GGUF file (omni::Weights)
     ggml_tensor* m_wordEmbeddings;
     int m_maskTokenId;
     float m_layerNormEps;
-    ggml_weights_file m_weights;
 
     std::vector<int32_t> m_rows; // the [MASK] tokens of the batch in [seq * batch]
 };

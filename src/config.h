@@ -74,6 +74,12 @@ public:
     int m_numChannels;
     int m_numMelBins;
     int m_maxPositionEmbeddings;
+    int m_hiddenSize;
+    int m_numAttentionHeads;
+    int m_numHiddenLayers;
+    int m_positionBuckets;       // HF default 512
+    int m_maxRelativePositions;  // HF default -1: max_position_embeddings
+    std::vector<std::string> m_posAttType; // c2p / p2c, HF default c2p
     bool m_embedTokenPooling;
     bool m_modalExperts; // one feed-forward expert per modality (false: one feed-forward block)
     std::vector<int> m_expertRoutedTokenIds; // special tokens routed to the expert of their sequence's medium
@@ -92,7 +98,9 @@ public:
     std::shared_ptr<const AudioProcessorConfig> m_audioProcessorConfig;
     std::shared_ptr<const GenerationConfig> m_generationConfig; // nullptr: no describe / transcribe
 
-    static Config fromDir(const std::string& model_dir);
+    // the JSON of config.json, processor_config.json and generation_config.json ("": the checkpoint has none), as the
+    // GGUF file of scripts/convert.py holds them
+    static Config fromJson(const std::string& config, const std::string& processor_config, const std::string& generation_config);
 
     // the modalities to build the model for: the requested ones, all of the config when none
     std::vector<Modality> resolveModalities(const std::vector<Modality>& requested) const;

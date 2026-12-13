@@ -1,235 +1,143 @@
 #include "weights.h"
+#include "log.h"
 #include <cstdio>
-#include <cstring>
+#include <stdexcept>
 
-// tensor types the converters write
-static bool ggml_weights_supported_type(int type) {
+namespace omni {
+
+namespace {
+
+// tensor types the converter writes
+bool supportedType(ggml_type type) {
     return type == GGML_TYPE_F32 || type == GGML_TYPE_F16 || type == GGML_TYPE_Q8_0;
 }
 
-struct ggml_weights_record {
-    int n_dims;
-    int type;
-    int64_t ne[4];
-    std::string name;
-};
-
-// returns 1 on a record, 0 at the end of the file, -1 on a broken record
-static int ggml_weights_read_record(FILE* f, ggml_weights_record& rec) {
-    int name_len;
-    if (fread(&rec.n_dims, sizeof(int), 1, f) != 1) return feof(f) ? 0 : -1;
-    if (fread(&name_len, sizeof(int), 1, f) != 1) return -1;
-    if (fread(&rec.type, sizeof(int), 1, f) != 1) return -1;
-    if (rec.n_dims < 1 || rec.n_dims > 4 || name_len <= 0) return -1;
-
-    for (int i = 0; i < 4; i++) rec.ne[i] = 1;
-    for (int i = 0; i < rec.n_dims; i++) {
-        int dim;
-        if (fread(&dim, sizeof(int), 1, f) != 1 || dim <= 0) return -1;
-        rec.ne[i] = dim;
-    }
-
-    rec.name.assign(name_len, '\0');
-    if (fread(rec.name.data(), sizeof(char), name_len, f) != (size_t)name_len) return -1;
-    return 1;
-}
-
-// bytes of the record data: rows of ne[0] values (q8_0 packs blocks of 32 values)
-static size_t ggml_weights_record_nbytes(const ggml_weights_record& rec) {
-    return ggml_row_size((ggml_type)rec.type, rec.ne[0]) * rec.ne[1] * rec.ne[2] * rec.ne[3];
-}
-
-static bool ggml_weights_skipped(const std::vector<std::string>& skip, const std::string& name) {
+bool skipped(const std::vector<std::string>& skip, const std::string& name) {
     for (const auto& part : skip)
         if (name.find(part) != std::string::npos) return true;
     return false;
 }
 
-bool ggml_weights_create_tensors(
-    FILE* f,
-    long offset,
-    ggml_context* ctx,
-    std::map<std::string, ggml_tensor*>& tensors,
-    const std::vector<std::string>& skip,
-    size_t max_tensors
-) {
-    fseek(f, offset, SEEK_SET);
-    ggml_weights_record rec;
-    int status;
-    while ((status = ggml_weights_read_record(f, rec)) == 1) {
-        if (ggml_weights_skipped(skip, rec.name)) {
-            if (fseek(f, ggml_weights_record_nbytes(rec), SEEK_CUR) != 0) {
-                fprintf(stderr, "%s: failed to skip data of tensor '%s'\n", __func__, rec.name.c_str());
-                return false;
-            }
-            continue;
-        }
-        if (!ggml_weights_supported_type(rec.type)) {
-            fprintf(stderr, "%s: tensor '%s' has unsupported type %d\n", __func__, rec.name.c_str(), rec.type);
-            return false;
-        }
-        if (rec.ne[0] % ggml_blck_size((ggml_type)rec.type) != 0) {
-            fprintf(stderr, "%s: tensor '%s' row of %lld is not a multiple of the %s block\n",
-                    __func__, rec.name.c_str(), (long long)rec.ne[0], ggml_type_name((ggml_type)rec.type));
-            return false;
-        }
-        if (tensors.find(rec.name) != tensors.end()) {
-            fprintf(stderr, "%s: duplicated tensor '%s' in model file\n", __func__, rec.name.c_str());
-            return false;
-        }
-        if (tensors.size() == max_tensors) {
-            fprintf(stderr, "%s: more than %zu tensors in model file\n", __func__, max_tensors);
-            return false;
-        }
+} // namespace
 
-        ggml_tensor* tensor = ggml_new_tensor(ctx, (ggml_type)rec.type, rec.n_dims, rec.ne);
-        if (!tensor) {
-            fprintf(stderr, "%s: failed to allocate tensor '%s'\n", __func__, rec.name.c_str());
-            return false;
-        }
-        ggml_set_name(tensor, rec.name.c_str());
-        tensors[rec.name] = tensor;
-
-        if (fseek(f, ggml_weights_record_nbytes(rec), SEEK_CUR) != 0) {
-            fprintf(stderr, "%s: failed to skip data of tensor '%s'\n", __func__, rec.name.c_str());
-            return false;
-        }
-    }
-    if (status < 0) {
-        fprintf(stderr, "%s: broken tensor record after %zu tensors\n", __func__, tensors.size());
-        return false;
-    }
-
-    fseek(f, 0, SEEK_SET);
-    return true;
+Weights::Weights(const std::string& path) : m_path(path) {
+    struct gguf_init_params params = {
+        .no_alloc = true,
+        .ctx      = &m_meta,
+    };
+    m_gguf = gguf_init_from_file(path.c_str(), params);
+    if (!m_gguf)
+        throw std::runtime_error("Weights: failed to read " + path + " as a GGUF file");
 }
 
-bool ggml_weights_load_tensors(
-    FILE* f,
-    long offset,
-    std::map<std::string, ggml_tensor*>& tensors,
-    ggml_backend_buffer_t buffer,
-    const std::vector<std::string>& skip
-) {
-    const bool is_host = ggml_backend_buffer_is_host(buffer);
-    std::vector<char> read_buf;
-    size_t n_loaded = 0;
-
-    fseek(f, offset, SEEK_SET);
-    ggml_weights_record rec;
-    int status;
-    while ((status = ggml_weights_read_record(f, rec)) == 1) {
-        if (ggml_weights_skipped(skip, rec.name)) {
-            if (fseek(f, ggml_weights_record_nbytes(rec), SEEK_CUR) != 0) {
-                fprintf(stderr, "%s: failed to skip data of tensor '%s'\n", __func__, rec.name.c_str());
-                return false;
-            }
-            continue;
-        }
-        auto it = tensors.find(rec.name);
-        if (it == tensors.end()) {
-            fprintf(stderr, "%s: unknown tensor '%s' in model file\n", __func__, rec.name.c_str());
-            return false;
-        }
-        ggml_tensor* tensor = it->second;
-
-        if (tensor->type != rec.type) {
-            fprintf(stderr, "%s: tensor '%s' has wrong type in model file: got %s, expected %s\n",
-                    __func__, rec.name.c_str(), ggml_type_name((ggml_type)rec.type), ggml_type_name(tensor->type));
-            return false;
-        }
-        if (tensor->ne[0] != rec.ne[0] || tensor->ne[1] != rec.ne[1] || tensor->ne[2] != rec.ne[2] || tensor->ne[3] != rec.ne[3]) {
-            fprintf(stderr, "%s: tensor '%s' has wrong shape in model file: got [%lld, %lld, %lld, %lld], expected [%lld, %lld, %lld, %lld]\n",
-                    __func__, rec.name.c_str(),
-                    (long long)rec.ne[0], (long long)rec.ne[1], (long long)rec.ne[2], (long long)rec.ne[3],
-                    (long long)tensor->ne[0], (long long)tensor->ne[1], (long long)tensor->ne[2], (long long)tensor->ne[3]);
-            return false;
-        }
-
-        const size_t nbytes = ggml_weights_record_nbytes(rec);
-        if (nbytes != ggml_nbytes(tensor)) {
-            fprintf(stderr, "%s: tensor '%s' has wrong size in model file: got %zu, expected %zu\n",
-                    __func__, rec.name.c_str(), nbytes, ggml_nbytes(tensor));
-            return false;
-        }
-
-        if (is_host) {
-            // host memory (CPU, Metal): read straight into the tensor
-            if (fread(tensor->data, 1, nbytes, f) != nbytes) {
-                fprintf(stderr, "%s: truncated data of tensor '%s'\n", __func__, rec.name.c_str());
-                return false;
-            }
-        } else {
-            read_buf.resize(nbytes);
-            if (fread(read_buf.data(), 1, nbytes, f) != nbytes) {
-                fprintf(stderr, "%s: truncated data of tensor '%s'\n", __func__, rec.name.c_str());
-                return false;
-            }
-            ggml_backend_tensor_set(tensor, read_buf.data(), 0, nbytes);
-        }
-        n_loaded++;
-    }
-    if (status < 0) {
-        fprintf(stderr, "%s: broken tensor record after %zu tensors\n", __func__, n_loaded);
-        return false;
-    }
-    if (n_loaded != tensors.size()) {
-        fprintf(stderr, "%s: loaded %zu of %zu tensors\n", __func__, n_loaded, tensors.size());
-        return false;
-    }
-
-    fseek(f, 0, SEEK_SET);
-    return true;
+Weights::~Weights() {
+    if (m_buffer) ggml_backend_buffer_free(m_buffer);
+    if (m_ctx) ggml_free(m_ctx);
+    if (m_meta) ggml_free(m_meta);
+    if (m_gguf) gguf_free(m_gguf);
 }
 
-bool ggml_weights_file_create(const std::string& path, ggml_weights_file& weights) {
-    FILE* f = fopen(path.c_str(), "rb");
-    if (!f) {
-        fprintf(stderr, "%s: failed to open %s\n", __func__, path.c_str());
-        return false;
-    }
-    int magic;
-    if (fread(&magic, sizeof(int), 1, f) != 1 || magic != 0x67676d6c) {
-        fprintf(stderr, "%s: invalid magic in %s\n", __func__, path.c_str());
-        fclose(f);
-        return false;
-    }
+int64_t Weights::keyId(const std::string& key, gguf_type type) const {
+    if (!m_gguf)
+        throw std::logic_error("Weights: the metadata of " + m_path + " is freed once the tensors are loaded");
+    const int64_t id = gguf_find_key(m_gguf, key.c_str());
+    if (id < 0)
+        throw std::runtime_error("Weights: " + m_path + " has no " + key + ", convert the model again with scripts/convert.py");
+    if (gguf_get_kv_type(m_gguf, id) != type)
+        throw std::runtime_error("Weights: " + key + " of " + m_path + " has the wrong type");
+    return id;
+}
 
-    // count the records to size the context
-    size_t n_tensors = 0;
-    ggml_weights_record rec;
-    while (ggml_weights_read_record(f, rec) == 1 && fseek(f, ggml_weights_record_nbytes(rec), SEEK_CUR) == 0)
-        n_tensors++;
+bool Weights::has(const std::string& key) const {
+    if (!m_gguf)
+        throw std::logic_error("Weights: the metadata of " + m_path + " is freed once the tensors are loaded");
+    return gguf_find_key(m_gguf, key.c_str()) >= 0;
+}
 
+std::string Weights::getString(const std::string& key) const {
+    return gguf_get_val_str(m_gguf, keyId(key, GGUF_TYPE_STRING));
+}
+
+uint32_t Weights::getUint32(const std::string& key) const {
+    return gguf_get_val_u32(m_gguf, keyId(key, GGUF_TYPE_UINT32));
+}
+
+std::vector<int32_t> Weights::getInt32Array(const std::string& key) const {
+    const int64_t id = keyId(key, GGUF_TYPE_ARRAY);
+    if (gguf_get_arr_type(m_gguf, id) != GGUF_TYPE_INT32)
+        throw std::runtime_error("Weights: " + key + " of " + m_path + " is not an int32 array");
+    const int32_t* data = static_cast<const int32_t*>(gguf_get_arr_data(m_gguf, id));
+    return std::vector<int32_t>(data, data + gguf_get_arr_n(m_gguf, id));
+}
+
+void Weights::createTensors(const std::vector<std::string>& skip) {
+    const int64_t n_tensors = gguf_get_n_tensors(m_gguf);
     struct ggml_init_params params = {
         .mem_size   = (n_tensors + 1) * ggml_tensor_overhead(),
         .mem_buffer = NULL,
         .no_alloc   = true,
     };
-    weights.ctx = ggml_init(params);
-    const bool ok = weights.ctx && ggml_weights_create_tensors(f, sizeof(int), weights.ctx, weights.tensors, {}, n_tensors);
-    fclose(f);
-    return ok;
+    m_ctx = ggml_init(params);
+    if (!m_ctx)
+        throw std::runtime_error("Weights: failed to init the ggml context");
+
+    for (int64_t i = 0; i < n_tensors; i++) {
+        const std::string name = gguf_get_tensor_name(m_gguf, i);
+        if (skipped(skip, name)) continue;
+
+        const ggml_tensor* meta = ggml_get_tensor(m_meta, name.c_str());
+        if (!supportedType(meta->type))
+            throw std::runtime_error("Weights: tensor '" + name + "' of " + m_path + " has the unsupported type "
+                + ggml_type_name(meta->type));
+        ggml_tensor* tensor = ggml_dup_tensor(m_ctx, meta);
+        ggml_set_name(tensor, name.c_str());
+        m_tensors[name] = tensor;
+    }
 }
 
-bool ggml_weights_file_load(const std::string& path, ggml_weights_file& weights, ggml_backend_t backend) {
-    weights.buffer_w = ggml_backend_alloc_ctx_tensors(weights.ctx, backend);
-    if (!weights.buffer_w) {
-        fprintf(stderr, "%s: failed to allocate the tensors of %s\n", __func__, path.c_str());
-        return false;
+void Weights::load(ggml_backend_t backend) {
+    m_buffer = ggml_backend_alloc_ctx_tensors(m_ctx, backend);
+    if (!m_buffer)
+        throw std::runtime_error("Weights: failed to allocate the tensors of " + m_path + " on " + ggml_backend_name(backend));
+
+    FILE* f = fopen(m_path.c_str(), "rb");
+    if (!f) throw std::runtime_error("Weights: failed to open " + m_path);
+
+    const bool is_host = ggml_backend_buffer_is_host(m_buffer);
+    const size_t data_offset = gguf_get_data_offset(m_gguf);
+    std::vector<char> read_buf;
+    std::string error;
+    for (const auto& [name, tensor] : m_tensors) {
+        const int64_t id = gguf_find_tensor(m_gguf, name.c_str());
+        const size_t nbytes = ggml_nbytes(tensor);
+        if (fseek(f, (long)(data_offset + gguf_get_tensor_offset(m_gguf, id)), SEEK_SET) != 0) {
+            error = "truncated data of tensor '" + name + "'";
+            break;
+        }
+        // host memory (CPU): read straight into the tensor
+        void* dst = tensor->data;
+        if (!is_host) {
+            read_buf.resize(nbytes);
+            dst = read_buf.data();
+        }
+        if (fread(dst, 1, nbytes, f) != nbytes) {
+            error = "truncated data of tensor '" + name + "'";
+            break;
+        }
+        if (!is_host) ggml_backend_tensor_set(tensor, read_buf.data(), 0, nbytes);
     }
-    FILE* f = fopen(path.c_str(), "rb");
-    if (!f) {
-        fprintf(stderr, "%s: failed to open %s\n", __func__, path.c_str());
-        return false;
-    }
-    const bool ok = ggml_weights_load_tensors(f, sizeof(int), weights.tensors, weights.buffer_w, {});
     fclose(f);
-    return ok;
+    if (!error.empty())
+        throw std::runtime_error("Weights: failed to load " + m_path + ": " + error);
+
+    logMessage(LogLevel::INFO, "Weights: loaded %zu tensors (%.1f MB) on %s\n", m_tensors.size(),
+               ggml_backend_buffer_get_size(m_buffer) / (1024.0 * 1024.0), ggml_backend_name(backend));
+
+    // the configs and the tokenizer are read by now
+    gguf_free(m_gguf);
+    m_gguf = nullptr;
+    ggml_free(m_meta);
+    m_meta = nullptr;
 }
 
-void ggml_weights_file_free(ggml_weights_file& weights) {
-    if (weights.buffer_w) ggml_backend_buffer_free(weights.buffer_w);
-    if (weights.ctx) ggml_free(weights.ctx);
-    weights = ggml_weights_file();
-}
+} // namespace omni

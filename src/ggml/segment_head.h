@@ -1,6 +1,8 @@
 #pragma once
 #include "types.h"
-#include "weights.h"
+#include "ggml.h"
+#include "ggml-backend.h"
+#include <map>
 #include <string>
 #include <vector>
 
@@ -11,7 +13,7 @@ namespace omni {
 class SegmentHead {
 public:
     SegmentHead(
-        const std::string& path,
+        const std::map<std::string, ggml_tensor*>& tensors,
         int segment_token_id,
         int image_token_id,
         int image_size,
@@ -20,9 +22,7 @@ public:
         bool box_head,
         float layer_norm_eps
     );
-    ~SegmentHead();
 
-    void allocateAndLoad(ggml_backend_t backend);
     // false: the batch does not take this head
     bool prepare(const InferInput& input);
     void build(ggml_context* ctx, ggml_tensor* hidden, std::vector<ggml_tensor*>& outputs);
@@ -32,7 +32,7 @@ public:
 private:
     ggml_tensor* mlp(ggml_context* ctx, ggml_tensor* x, const std::string& prefix) const;
 
-    std::string m_path;
+    std::map<std::string, ggml_tensor*> m_tensors; // of the GGUF file (omni::Weights)
     int m_segmentTokenId;
     int m_imageTokenId;
     int m_patchSize;
@@ -40,7 +40,6 @@ private:
     int m_headDim;
     bool m_boxHead;
     float m_layerNormEps;
-    ggml_weights_file m_weights;
 
     // the batch the graph is built for
     std::vector<int32_t> m_queryRows;  // [batch]: the first [SEGMENT] of every sequence in [seq * batch]

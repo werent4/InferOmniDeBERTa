@@ -7,9 +7,9 @@ Speed and memory of OmniDeBERTa.cpp (examples/bench_example.cpp), ONNX Runtime a
     # one process per input and engine, each prints one JSON line
     python benchmarks/bench_onnx.py onnx --model $M --variant int8 --input bench/inputs/text_256.txt
     python benchmarks/bench_onnx.py hf --model $M --input bench/inputs/speech_10s.wav
-    build/examples/bench_example $M bench/inputs/image.png --ftype q8_0
+    build/examples/bench_example $M/gguf/$(basename $M)-q8_0.gguf bench/inputs/image.png
     # on a GPU (--device cuda / device cuda), wrapped to add the peak GPU memory of the process
-    python benchmarks/bench_onnx.py gpu-memory -- build/examples/bench_example $M bench/inputs/image.png cuda
+    python benchmarks/bench_onnx.py gpu-memory -- build/examples/bench_example $M/gguf/$(basename $M)-fp32.gguf bench/inputs/image.png cuda
     # the tables of benchmarks/README.md from the JSON lines, per device
     python benchmarks/bench_onnx.py table --device cpu bench/*.jsonl
 

@@ -135,14 +135,14 @@ python benchmarks/bench_onnx.py inputs --model $M --out bench/inputs
 
 # CPU: every input, every weight type of OmniDeBERTa.cpp and every ONNX graph
 for i in bench/inputs/*.txt bench/inputs/*.png bench/inputs/*.wav; do
-  for f in fp32 fp16 q8_0; do build/examples/bench_example $M $i cpu --threads 8 --ftype $f; done
+  for f in fp32 fp16 q8_0; do build/examples/bench_example $M/gguf/$M-$f.gguf $i cpu --threads 8; done
   for v in fp32 fp16 quantized; do python benchmarks/bench_onnx.py onnx --model $M --input $i --threads 8 --variant $v; done
 done 2>/dev/null | tee bench/cpu.jsonl
 python benchmarks/bench_onnx.py table --device cpu bench/cpu.jsonl
 
 # GPU: gpu-memory adds the peak GPU memory of the process
 for i in bench/inputs/*.txt bench/inputs/*.png bench/inputs/*.wav; do
-  for f in fp32 fp16 q8_0; do python benchmarks/bench_onnx.py gpu-memory -- build/examples/bench_example $M $i cuda --ftype $f; done
+  for f in fp32 fp16 q8_0; do python benchmarks/bench_onnx.py gpu-memory -- build/examples/bench_example $M/gguf/$M-$f.gguf $i cuda; done
   for v in fp32 fp16 quantized; do python benchmarks/bench_onnx.py gpu-memory -- python benchmarks/bench_onnx.py onnx --model $M --input $i --device cuda --variant $v; done
 done 2>/dev/null | tee bench/cuda.jsonl
 python benchmarks/bench_onnx.py table --device cuda bench/cuda.jsonl

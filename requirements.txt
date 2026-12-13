@@ -1,4 +1,5 @@
 # scripts/convert.py
+gguf
 numpy
 safetensors
 tokenizers

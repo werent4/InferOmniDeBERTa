@@ -1,14 +1,10 @@
 #include "generator.h"
 #include "runtime.h"
-#include "cJSON.h"
-#include "json_parser.h"
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstdlib>
-#include <fstream>
 #include <functional>
-#include <memory>
 #include <numeric>
 #include <stdexcept>
 
@@ -41,19 +37,6 @@ Generator::Generator(
         throw std::invalid_argument("Generator: sampling (temperature > 0) is not supported");
     if (m_config.m_tokensPerStep < 1 || m_config.m_numCandidates < 1 || m_config.m_repetitionWindow < 1)
         throw std::invalid_argument("Generator: tokens_per_step, num_candidates and repetition_window must be positive");
-}
-
-std::vector<int32_t> Generator::loadWordKeys(const std::string& path) {
-    std::ifstream f(path);
-    if (!f) throw std::runtime_error("Generator: failed to open " + path + " (made by scripts/convert.py)");
-    std::string blob((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-    std::unique_ptr<cJSON, decltype(&cJSON_Delete)> root(cJSON_Parse(blob.c_str()), cJSON_Delete);
-    if (!root) throw std::runtime_error("Generator: failed to parse JSON " + path);
-
-    const std::vector<int> keys = JsonParser::getIntArray(root.get(), "word_keys");
-    if ((int)keys.size() != JsonParser::getInt(root.get(), "vocab_size"))
-        throw std::runtime_error("Generator: " + path + " has a wrong number of word keys");
-    return std::vector<int32_t>(keys.begin(), keys.end());
 }
 
 bool Generator::banned(int32_t token) const {
