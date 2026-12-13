@@ -25,6 +25,21 @@
 #include <string>
 #include <vector>
 
+// the API of the shared library (-DBUILD_SHARED_LIBS=ON, which defines OMNI_SHARED for its users)
+#ifdef OMNI_SHARED
+#    if defined(_WIN32) && !defined(__MINGW32__)
+#        ifdef OMNI_BUILD
+#            define OMNI_API __declspec(dllexport)
+#        else
+#            define OMNI_API __declspec(dllimport)
+#        endif
+#    else
+#        define OMNI_API __attribute__ ((visibility ("default")))
+#    endif
+#else
+#    define OMNI_API
+#endif
+
 namespace omni {
 
 enum class Device {
@@ -112,10 +127,10 @@ struct Audio {
 };
 
 // PNG / JPEG (stb_image)
-Image loadImage(const std::string& path);
+OMNI_API Image loadImage(const std::string& path);
 
 // mono 16-bit PCM WAV
-Audio loadWav(const std::string& path);
+OMNI_API Audio loadWav(const std::string& path);
 
 struct Part {
     Modality type = Modality::TEXT;
@@ -242,9 +257,9 @@ enum class LogLevel {
 // ggml gives it, a line ends with '\n'; nullptr: stderr, the default. A callback that does nothing silences them.
 // Set it before Model::load, not during a call
 using LogCallback = std::function<void(LogLevel level, const std::string& text)>;
-void setLogCallback(LogCallback callback);
+OMNI_API void setLogCallback(LogCallback callback);
 
-class Model {
+class OMNI_API Model {
 public:
     // path: the .gguf file of scripts/convert.py (the weights, the configs and the tokenizer of a checkpoint)
     static Model load(const std::string& path, const Options& options = {});

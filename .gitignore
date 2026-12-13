@@ -1,5 +1,4 @@
-build/
-build-cpu/
+build*/
 kg/
 OmniDeBERTa-*/
 examples/assets/outputs/
@@ -8,3 +7,4 @@ Testing/
 __pycache__/
 *.log
 bench/
+dist/

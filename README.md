@@ -34,8 +34,8 @@ cmake --build build -j
 
 - The build is Release unless `CMAKE_BUILD_TYPE` says otherwise.
 - On the CPU, the llamafile matrix kernels of ggml are on by default; `-DGGML_LLAMAFILE=OFF` turns them off.
-- The libraries are static by default (`-DBUILD_SHARED_LIBS=ON` for shared ones); `-DOMNI_BUILD_EXAMPLES=OFF` skips
-  the examples.
+- The library is static by default; `-DBUILD_SHARED_LIBS=ON` makes it one shared library with ggml, cJSON and the
+  tokenizer inside (see [Usage](#usage)). `-DOMNI_BUILD_EXAMPLES=OFF` skips the examples.
 - `-DOMNI_TIMINGS=ON` measures the preprocessing, the forward pass and the postprocessing of `Model::run`
   (`Results::timings`); off, the timing code is not compiled in and the timings stay zeros. The benchmark needs it.
 
@@ -90,6 +90,15 @@ The whole API is in [include/omnideberta.h](include/omnideberta.h). In a CMake p
 set(OMNI_BUILD_EXAMPLES OFF)
 add_subdirectory(OmniDeBERTa.cpp)
 target_link_libraries(app PRIVATE omnideberta)
+```
+
+In any other project, the shared library and the header are all it takes (only the API is exported, so it does not
+clash with another ggml of the program):
+
+```sh
+cmake -B build-shared -DBUILD_SHARED_LIBS=ON && cmake --build build-shared -j
+cmake --install build-shared --component omnideberta --prefix dist   # dist/include/omnideberta.h, dist/lib/libomnideberta.so
+g++ -std=c++17 app.cpp -Idist/include -Ldist/lib -lomnideberta -Wl,-rpath,'$ORIGIN/dist/lib'
 ```
 
 ### Examples
