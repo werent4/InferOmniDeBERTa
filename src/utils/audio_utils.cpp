@@ -83,18 +83,58 @@ void AudioUtils::fftRadix2(std::vector<std::complex<double>>& data, const std::v
         j ^= bit;
         if (i < j) std::swap(data[i], data[j]);
     }
-    // butterflies
+    // butterflies, on the (re, im) pairs of the complex numbers: with std::complex values GCC assembles each one on
+    // the stack from two 8-byte stores and reads it back with one 16-byte load, which stalls the store forwarding
+    double* d = reinterpret_cast<double*>(data.data());
+    const double* t = reinterpret_cast<const double*>(twiddles.data());
     for (size_t len = 2; len <= n; len <<= 1) {
         const size_t half = len / 2;
         const size_t step = n / len;
         for (size_t i = 0; i < n; i += len) {
             for (size_t k = 0; k < half; k++) {
-                std::complex<double> u = data[i + k];
-                std::complex<double> v = data[i + k + half] * twiddles[k * step];
-                data[i + k] = u + v;
-                data[i + k + half] = u - v;
+                const double wr = t[2 * k * step], wi = t[2 * k * step + 1];
+                double* u = d + 2 * (i + k);
+                double* b = d + 2 * (i + k + half);
+                const double vr = b[0] * wr - b[1] * wi, vi = b[0] * wi + b[1] * wr;
+                const double ur = u[0], ui = u[1];
+                u[0] = ur + vr;
+                u[1] = ui + vi;
+                b[0] = ur - vr;
+                b[1] = ui - vi;
             }
         }
+    }
+}
+
+void AudioUtils::rfftRadix2(
+    std::vector<std::complex<double>>& packed,
+    const std::vector<std::complex<double>>& half_twiddles,
+    const std::vector<std::complex<double>>& twiddles,
+    std::vector<std::complex<double>>& spectrum
+)
+{
+    // Z = FFT(z), z[m] = x[2m] + i x[2m + 1]: X[k] = E[k] + W^k O[k] with E[k] = (Z[k] + conj(Z[h - k])) / 2 and
+    // O[k] = (Z[k] - conj(Z[h - k])) / 2i, the spectra of the even and of the odd samples, W = exp(-2 pi i / n)
+    fftRadix2(packed, half_twiddles);
+    const size_t h = packed.size();
+    spectrum.resize(h + 1);
+    // on the (re, im) pairs, as in fftRadix2
+    const double* z = reinterpret_cast<const double*>(packed.data());
+    const double* t = reinterpret_cast<const double*>(twiddles.data());
+    double* x = reinterpret_cast<double*>(spectrum.data());
+    x[0] = z[0] + z[1];
+    x[1] = 0.0;
+    x[2 * h] = z[0] - z[1];
+    x[2 * h + 1] = 0.0;
+    for (size_t k = 1; k < h; k++) {
+        // a = Z[k], b = conj(Z[h - k]), even = (a + b) / 2, odd = (a - b) / 2i
+        const double ar = z[2 * k], ai = z[2 * k + 1];
+        const double br = z[2 * (h - k)], bi = -z[2 * (h - k) + 1];
+        const double even_r = 0.5 * (ar + br), even_i = 0.5 * (ai + bi);
+        const double odd_r = 0.5 * (ai - bi), odd_i = -0.5 * (ar - br);
+        const double wr = t[2 * k], wi = t[2 * k + 1];
+        x[2 * k] = even_r + wr * odd_r - wi * odd_i;
+        x[2 * k + 1] = even_i + wr * odd_i + wi * odd_r;
     }
 }
 

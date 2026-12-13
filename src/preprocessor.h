@@ -70,7 +70,8 @@ protected:
     std::vector<double> m_window;                   // [frame_length], periodic Hann
     std::vector<double> m_melFilters;               // [fft_length / 2 + 1, feature_size], HTK, no norm
     std::vector<std::pair<int, int>> m_melBins;     // [feature_size], the bins [first, last) with a non-zero weight
-    std::vector<std::complex<double>> m_twiddles;   // [fft_length / 2]
+    std::vector<std::complex<double>> m_twiddles;     // [fft_length / 2]
+    std::vector<std::complex<double>> m_halfTwiddles; // [fft_length / 4]
 };
 
 

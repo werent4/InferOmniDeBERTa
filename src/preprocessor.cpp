@@ -92,7 +92,7 @@ AudioProcessor::AudioProcessor(
     , m_maxFrequency(max_frequency)
     , m_melFloor(mel_floor)
 {
-    if (m_fftLength < 2 || (m_fftLength & (m_fftLength - 1)) != 0) {
+    if (m_fftLength < 4 || (m_fftLength & (m_fftLength - 1)) != 0) {
         throw std::invalid_argument("AudioProcessor: fft_length must be a power of two, got " + std::to_string(m_fftLength));
     }
     if (m_frameLength > m_fftLength) {
@@ -103,6 +103,7 @@ AudioProcessor::AudioProcessor(
     m_window = AudioUtils::hannWindow(m_frameLength, true);
     m_melFilters = AudioUtils::melFilterBankHtk(m_fftLength / 2 + 1, m_featureSize, 0.0, m_maxFrequency, m_samplingRate);
     m_twiddles = AudioUtils::fftTwiddles(m_fftLength);
+    m_halfTwiddles = AudioUtils::fftTwiddles(m_fftLength / 2);
 
     const int num_frequency_bins = m_fftLength / 2 + 1;
     m_melBins.assign(m_featureSize, {0, 0});
@@ -133,19 +134,23 @@ std::vector<float> AudioProcessor::run(const Audio& audio)
     // turns into errors up to ~1e-3
     const int num_frequency_bins = m_fftLength / 2 + 1;
     std::vector<float> features((size_t)num_frames * m_featureSize);
-    std::vector<std::complex<double>> spectrum(m_fftLength);
+    std::vector<std::complex<double>> packed(m_fftLength / 2);
+    std::vector<std::complex<double>> spectrum(num_frequency_bins);
     std::vector<double> magnitude(num_frequency_bins);
 
     for (int i = 0; i < num_frames; i++) {
         const long start = (long)i * m_hopLength - pad;
+        // the windowed frame, zero-padded to fft_length: written in order over the (re, im) pairs of packed, it is
+        // the packing of rfftRadix2, packed[m] = x[2m] + i x[2m + 1]
+        double* frame = reinterpret_cast<double*>(packed.data());
         for (int n = 0; n < m_fftLength; n++) {
             double sample = 0.0;
             if (n < m_frameLength && start + n >= 0) sample = (double)audio.waveform[start + n] * m_window[n];
-            spectrum[n] = std::complex<double>(sample, 0.0);
+            frame[n] = sample;
         }
-        AudioUtils::fftRadix2(spectrum, m_twiddles);
+        AudioUtils::rfftRadix2(packed, m_halfTwiddles, m_twiddles, spectrum);
         for (int k = 0; k < num_frequency_bins; k++)
-            magnitude[k] = std::abs(spectrum[k]);
+            magnitude[k] = std::sqrt(spectrum[k].real() * spectrum[k].real() + spectrum[k].imag() * spectrum[k].imag());
 
         // log(magnitude @ mel_filters + mel_floor)
         for (int m = 0; m < m_featureSize; m++) {

@@ -29,6 +29,16 @@ public:
     // in-place iterative radix-2 FFT of data (size n, a power of two) with fftTwiddles(n)
     static void fftRadix2(std::vector<std::complex<double>>& data, const std::vector<std::complex<double>>& twiddles);
 
+    // the spectrum [n / 2 + 1] of n real values (n a power of two, >= 4) packed as n / 2 complex values: the even
+    // samples in the real parts, the odd ones in the imaginary parts; an n / 2 point fftRadix2 with half_twiddles =
+    // fftTwiddles(n / 2), then the split with twiddles = fftTwiddles(n); packed is overwritten
+    static void rfftRadix2(
+        std::vector<std::complex<double>>& packed,
+        const std::vector<std::complex<double>>& half_twiddles,
+        const std::vector<std::complex<double>>& twiddles,
+        std::vector<std::complex<double>>& spectrum
+    );
+
     // mono 16-bit PCM RIFF/WAVE file; samples in float: int16 / 32768, as numpy int16 -> float32 / 32768
     static Audio loadWav(const std::string& path);
 };
