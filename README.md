@@ -172,9 +172,10 @@ More usage: [python/README.md](python/README.md).
 
 ### Tests
 
-pytest against the installed package. The models come from `OMNI_TEST_EMBEDDER` / `OMNI_TEST_BASE` (paths to
-`.gguf` files) or are downloaded from Hugging Face (q8_0 of OmniDeBERTa-100M-A30M-Embedder and
-OmniDeBERTa-300M-A115M-Base, about 450 MB). `OMNI_TEST_DEVICE=cuda` (or `metal`) runs them on the GPU.
+pytest against the installed package. The embeddings are compared with golden ones from HF transformers
+(`tests/golden`, made with `scripts/make_golden.py`) on the fp32 GGUF of OmniDeBERTa-100M-A30M-Embedder (about 420 MB),
+downloaded from Hugging Face at the pinned revision or taken from `OMNI_TEST_EMBEDDER`, and checked by its SHA-256.
+`OMNI_TEST_DEVICE=cuda` (or `metal`) runs them on the GPU.
 
 ```sh
 pip install ".[hub]"
@@ -224,3 +225,10 @@ the method, and how to run it: [benchmarks/](benchmarks/README.md).
   url           = {https://arxiv.org/abs/2612.11176}
 }
 ```
+
+## License
+
+Apache-2.0, see [LICENSE](LICENSE). The library includes third-party code under permissive licenses: ggml (MIT),
+cJSON (MIT), stb (MIT or public domain), tokenizers-cpp and Hugging Face `tokenizers` (Apache-2.0) with their Rust
+dependencies (MIT / Apache-2.0, Oniguruma under BSD-2-Clause); the Python module also includes nanobind
+(BSD-3-Clause). The OmniDeBERTa models are released under Apache-2.0 on Hugging Face.
