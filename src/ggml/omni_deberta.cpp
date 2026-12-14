@@ -32,7 +32,6 @@ bool omni_deberta_check_tensors(const omni_deberta_model* model, std::string& er
         for (const char* name : layer_tensors)
             required.push_back("encoder.layer." + std::to_string(il) + "." + name);
 
-    // the first missing one and how many
     std::string first;
     size_t n_missing = 0;
     for (const auto& name : required) {

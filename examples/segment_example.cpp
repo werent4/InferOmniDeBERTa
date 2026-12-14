@@ -55,7 +55,7 @@ int main(int argc, char* argv[]) {
     for (const auto& phrase : phrases)
         samples.push_back({image, phrase});
 
-    // one batch; model.segment(image, phrase) for one query
+    // model.segment(image, phrase) for a single query
     std::vector<omni::Segmentation> segmentations = model.segmentBatch(samples);
 
     for (size_t b = 0; b < phrases.size(); b++) {

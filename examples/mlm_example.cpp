@@ -18,7 +18,6 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    // one list of words per [MASK], in order
     auto masks = model.fillMask({redImage(), "The square is [MASK]."});
 
     std::cout << std::fixed << std::setprecision(4);

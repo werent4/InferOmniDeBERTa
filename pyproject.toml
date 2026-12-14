@@ -1,0 +1,36 @@
+[build-system]
+requires = ["scikit-build-core>=0.11", "nanobind>=3.1"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "inferomnideberta"
+version = "0.1.0"
+description = "OmniDeBERTa inference (ggml): embeddings, descriptions, transcripts, referring segmentation and masked words for text, images and audio"
+readme = "python/README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy"]
+
+[project.optional-dependencies]
+image = ["pillow"]
+hub = ["huggingface_hub"]
+
+# pip install --group test (pip 25.1+)
+[dependency-groups]
+test = ["pytest", "huggingface_hub"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.scikit-build]
+# protect the configuration against future changes in scikit-build-core
+minimum-version = "build-system.requires"
+# local build cache (build*/ is in .gitignore)
+build-dir = "build/{wheel_tag}"
+# stable ABI wheels for CPython 3.12+
+wheel.py-api = "cp312"
+wheel.packages = ["python/inferomnideberta"]
+cmake.build-type = "Release"
+
+[tool.scikit-build.cmake.define]
+OMNI_BUILD_PYTHON = "ON"
+OMNI_BUILD_EXAMPLES = "OFF"

@@ -6,6 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(OMNI_BUILD_EXAMPLES ON CACHE BOOL "Whether to build the examples")
 
 option(OMNI_TIMINGS "Measure the time of Model::run (Results::timings)" OFF)
+# the Python module inferomnideberta._core: pip install . (pyproject.toml) sets it
+option(OMNI_BUILD_PYTHON "Build the Python module (nanobind)" OFF)
 
 # Release unless asked otherwise (single-config generators)
 if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -96,4 +98,8 @@ endif()
 
 if (OMNI_BUILD_EXAMPLES)
     add_subdirectory(examples)
+endif()
+
+if (OMNI_BUILD_PYTHON)
+    add_subdirectory(python)
 endif()
