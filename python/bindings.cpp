@@ -131,6 +131,7 @@ nb::list toPython(const std::vector<std::vector<omni::Prediction>>& masks) {
 } // namespace
 
 NB_MODULE(_core, m) {
+    m.attr("__version__") = OMNI_VERSION;
     nb::class_<PyModel>(m, "Model")
         .def("__init__", [](PyModel* self, const std::string& path, const std::string& device,
                             const std::vector<std::string>& modalities, int n_threads) {

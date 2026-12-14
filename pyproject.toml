@@ -4,7 +4,8 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "inferomnideberta"
-version = "0.1.0"
+# the version is project(omnideberta VERSION ...) in CMakeLists.txt,
+dynamic = ["version"]
 description = "OmniDeBERTa inference (ggml): embeddings, descriptions, transcripts, referring segmentation and masked words for text, images and audio"
 readme = "python/README.md"
 license = "Apache-2.0"
@@ -37,6 +38,11 @@ build-dir = "build/{wheel_tag}"
 wheel.py-api = "cp312"
 wheel.packages = ["python/inferomnideberta"]
 cmake.build-type = "Release"
+
+[tool.scikit-build.metadata.version]
+provider = "scikit_build_core.metadata.regex"
+input = "CMakeLists.txt"
+regex = 'project\(omnideberta VERSION (?P<value>[0-9.]+)'
 
 [tool.scikit-build.cmake.define]
 OMNI_BUILD_PYTHON = "ON"

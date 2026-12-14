@@ -38,6 +38,7 @@ if os.name == "nt" and os.environ.get("CUDA_PATH"):
 
 from . import _core
 
+__version__ = _core.__version__
 __all__ = ["Model", "Segmentation", "Box", "Prediction", "load_image", "load_wav"]
 
 logger = logging.getLogger(__name__)
