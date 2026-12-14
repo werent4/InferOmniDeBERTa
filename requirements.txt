@@ -1,8 +1,0 @@
-# scripts/convert.py
-gguf
-numpy
-safetensors
-tokenizers
-torch
-pillow
-transformers>=5.23
