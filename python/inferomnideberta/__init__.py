@@ -135,9 +135,9 @@ class Model:
     """An OmniDeBERTa checkpoint (the .gguf file of scripts/convert.py)."""
 
     def __init__(self, path, device: str = "cpu", modalities=None, n_threads: int = 0):
-        """device: "cpu", "cuda" or "blas" (the last two need the library built with them); modalities: the ones to
-        load ("text", "image", "audio"), text always, None: all of the checkpoint; n_threads: CPU threads, 0: the
-        ggml default."""
+        """device: "cpu", "cuda", "blas" or "metal" (all but cpu need the library built with them); modalities: the
+        ones to load ("text", "image", "audio"), text always, None: all of the checkpoint; n_threads: CPU threads, 0:
+        the ggml default."""
         self._model = _core.Model(os.fspath(path), device, list(modalities or []), n_threads)
 
     @classmethod

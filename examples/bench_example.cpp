@@ -64,7 +64,7 @@ int main(int argc, char* argv[]) {
     const int batch = std::stoi(takeOption(argc, argv, "--batch", "1"));
     const std::string dump = takeOption(argc, argv, "--dump", "");
     if (argc < 3) {
-        std::cerr << "Usage: bench_example <model.gguf> <input: .txt | .png / .jpg | .wav> [device=cpu|cuda|blas]"
+        std::cerr << "Usage: bench_example <model.gguf> <input: .txt | .png / .jpg | .wav> [device=cpu|cuda|blas|metal]"
                      " [--threads N] [--repeats N] [--batch N] [--dump file.npy]\n";
         return 1;
     }

@@ -11,7 +11,7 @@
 
 namespace omni {
 
-// the ggml side of the model: the backends (CPU + CUDA / BLAS), the weights of the encoder and the heads, and one
+// the ggml side of the model: the backends (CPU + CUDA / Metal / BLAS), the weights of the encoder and the heads, and one
 // forward pass per batch: encoder -> the heads the batch takes (embed for EMBED, segment for SEGMENT, LM whenever the
 // batch has [MASK] tokens)
 class Runtime {

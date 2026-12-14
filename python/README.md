@@ -2,17 +2,32 @@
 
 Python bindings of [InferOmniDeBERTa](https://github.com/werent4/InferOmniDeBERTa): inference of the
 [OmniDeBERTa](https://arxiv.org/abs/2612.11176) models on ggml. Embeddings, image descriptions, transcripts,
-segmentation and masked words for text, images and audio, on CPU or CUDA.
+segmentation and masked words for text, images and audio, on CPU, CUDA or Metal.
 
 ## Install
 
-From source (Python 3.10+). Needs CMake 3.20+, a C++17 compiler and Rust (`cargo`):
+From source (Python 3.10+). Needs CMake 3.20+, a C++17 compiler and Rust (`cargo`). `[hub]` adds huggingface_hub
+for `from_pretrained`.
 
 ```sh
 git clone --recursive https://github.com/werent4/InferOmniDeBERTa && cd InferOmniDeBERTa
-pip install ".[hub]" # CPU; [hub] adds huggingface_hub for from_pretrained
-CMAKE_ARGS="-DGGML_CUDA=ON" pip install ".[hub]"    # CUDA
 ```
+
+### Windows, Linux
+
+```sh
+pip install ".[hub]" # CPU
+CMAKE_ARGS="-DGGML_CUDA=ON" pip install ".[hub]" # CUDA: device="cuda"
+```
+
+### macOS
+
+```sh
+pip install ".[hub]" # CPU and Metal: device="metal"
+```
+
+The C++17 compiler is the one of the Xcode Command Line Tools (`xcode-select --install`). ggml builds Metal and BLAS
+(Accelerate) on macOS by default, no flags.
 
 ## Usage
 

@@ -45,7 +45,8 @@ namespace omni {
 enum class Device {
     CPU,
     CUDA, // needs ggml built with GGML_CUDA=ON
-    BLAS  // needs ggml built with GGML_BLAS=ON
+    BLAS, // needs ggml built with GGML_BLAS=ON (on macOS by default: Accelerate)
+    METAL // needs ggml built with GGML_METAL=ON (on macOS by default)
 };
 
 // type of the converted weights (scripts/convert.py --ftype fp32|fp16|q8_0): the matrices in it, the rest f32
@@ -74,6 +75,7 @@ inline std::string to_string(Device device) {
         case Device::CPU: return "cpu";
         case Device::CUDA: return "cuda";
         case Device::BLAS: return "blas";
+        case Device::METAL: return "metal";
         default: throw std::invalid_argument("Unknown Device");
     }
 }
