@@ -23,9 +23,9 @@ hf download knowledgator/OmniDeBERTa-100M-A30M-Embedder gguf/OmniDeBERTa-100M-A3
 
 ## Build
 
-Platforms: Linux. Windows: in progress.
+Platforms: Linux, Windows (MSVC).
 
-Requirements: CMake 3.20+, a C++17 compiler and Rust (`cargo`, for the tokenizer of
+Requirements: CMake 3.20+, a C++17 compiler (GCC, Clang or MSVC) and Rust (`cargo`, for the tokenizer of
 [tokenizers-cpp](https://github.com/mlc-ai/tokenizers-cpp)). The dependencies are git submodules:
 
 ```sh
@@ -46,6 +46,8 @@ cmake --build build -j
   tokenizer inside (see [Usage](#usage)). `-DOMNI_BUILD_EXAMPLES=OFF` skips the examples.
 - `-DOMNI_TIMINGS=ON` measures the preprocessing, the forward pass and the postprocessing of `Model::run`
   (`Results::timings`); off, the timing code is not compiled in and the timings stay zeros. The benchmark needs it.
+- Windows: `cmake --build build --config Release`. A CUDA older than the Visual Studio needs
+  `-DCMAKE_CUDA_FLAGS=-allow-unsupported-compiler`.
 
 ## Convert a checkpoint
 
@@ -117,6 +119,9 @@ cmake -B build-shared -DBUILD_SHARED_LIBS=ON && cmake --build build-shared -j
 cmake --install build-shared --component omnideberta --prefix dist   # dist/include/omnideberta.h, dist/lib/libomnideberta.so
 g++ -std=c++17 app.cpp -Idist/include -Ldist/lib -lomnideberta -Wl,-rpath,'$ORIGIN/dist/lib'
 ```
+
+On Windows: `dist/bin/omnideberta.dll` and `dist/lib/omnideberta.lib`; build the program with `/DOMNI_SHARED`, `/MD`
+and an MSVC no older than the library's (the API passes `std::string` and `std::vector`).
 
 ### Examples
 

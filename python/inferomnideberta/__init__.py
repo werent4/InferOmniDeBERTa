@@ -29,6 +29,13 @@ from typing import NamedTuple
 
 import numpy as np
 
+# Windows
+if os.name == "nt" and os.environ.get("CUDA_PATH"):
+    for _dir in ("bin", os.path.join("bin", "x64")):
+        _path = os.path.join(os.environ["CUDA_PATH"], _dir)
+        if os.path.isdir(_path):
+            os.add_dll_directory(_path)
+
 from . import _core
 
 __all__ = ["Model", "Segmentation", "Box", "Prediction", "load_image", "load_wav"]
