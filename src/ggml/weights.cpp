@@ -133,7 +133,7 @@ void Weights::load(ggml_backend_t backend) {
     logMessage(LogLevel::INFO, "Weights: loaded %zu tensors (%.1f MB) on %s\n", m_tensors.size(),
                ggml_backend_buffer_get_size(m_buffer) / (1024.0 * 1024.0), ggml_backend_name(backend));
 
-    // the configs and the tokenizer are read by now
+    // the configs and the tokenizer are already read: free the metadata
     gguf_free(m_gguf);
     m_gguf = nullptr;
     ggml_free(m_meta);

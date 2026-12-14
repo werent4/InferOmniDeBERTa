@@ -88,7 +88,6 @@ ggml_tensor* deberta_build_batch_attention(
     const int hidden = n_heads * head_dim;
     const int scale_factor = 1 + (int)(params.use_c2p) + (int)(params.use_p2c);
     const float scale = sqrtf((float)(head_dim * scale_factor));
-    // c2c
     // [hid_dim, seq, batch]
     ggml_tensor* Q = ggml_mul_mat(cctx, T.q_w, x);
     Q = ggml_add(cctx, Q, T.q_b);
@@ -121,7 +120,7 @@ ggml_tensor* deberta_build_batch_attention(
         ggml_tensor* key_rows = shift ? ggml_get_rows(cctx, rel_slice, c2p_idx) : rel_slice;
         ggml_tensor* pos_key = nullptr;
         if (params.center_pos_key) {
-            //the bias cancels
+            // the key bias cancels out after centering
             ggml_tensor* rel_mean = ggml_mean(cctx, ggml_cont(cctx, ggml_transpose(cctx, rel_slice))); // [1, hidden]
             rel_mean = ggml_reshape_2d(cctx, rel_mean, rel_slice->ne[0], 1);
             pos_key = ggml_mul_mat(cctx, T.k_w, ggml_sub(cctx, key_rows, rel_mean));
@@ -176,7 +175,7 @@ ggml_tensor* deberta_build_batch_attention(
 ggml_tensor* deberta_build_batch_ffn(
     ggml_context* cctx,
     const deberta_layer_params& params,
-    ggml_tensor* x, // [hidden, seq, batchh]
+    ggml_tensor* x, // [hidden, seq, batch]
     deberta_inter_ffn_tensors& T
 ) {
     ggml_tensor* inter = ggml_mul_mat(cctx, T.inter_w, x);

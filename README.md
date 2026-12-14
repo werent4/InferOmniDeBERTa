@@ -1,6 +1,7 @@
 # InferOmniDeBERTa
 
-C++ inference of the [OmniDeBERTa](https://arxiv.org/abs/2612.11176) models on [ggml](https://github.com/ggml-org/ggml):
+C++ and Python inference of the [OmniDeBERTa](https://arxiv.org/abs/2612.11176) models on
+[ggml](https://github.com/ggml-org/ggml):
 embeddings, image descriptions, transcripts, segmentation and masked words for text, images and audio,
 on CPU, CUDA and BLAS. One encoder for the three modalities, weights in fp32, fp16 or q8_0.
 
@@ -129,6 +130,25 @@ g++ -std=c++17 app.cpp -Idist/include -Ldist/lib -lomnideberta -Wl,-rpath,'$ORIG
 | `transcribe_example` | the transcript of a clip |
 | `segment_example` | referring segmentation, the mask and the boxes drawn into a PNG |
 | `mlm_example` | the words for the `[MASK]` tokens of a text |
+
+## Python
+
+```sh
+pip install ".[hub]" # from the cloned repo; CPU
+CMAKE_ARGS="-DGGML_CUDA=ON" pip install ".[hub]"    # CUDA
+```
+
+```python
+import inferomnideberta as omni
+
+model = omni.Model.from_pretrained("knowledgator/OmniDeBERTa-300M-A115M-Base", ftype="q8_0")
+a = model.embed("two cats on a blanket")          # float32 numpy [dim]
+b = model.embed(omni.load_image("cats.png"))
+score = float(a @ b)
+caption = model.describe(omni.load_image("cats.png"))
+```
+
+Inputs, batches, threads and logging: [python/README.md](python/README.md).
 
 ## Benchmarks
 

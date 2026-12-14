@@ -23,7 +23,7 @@ int main(int argc, char* argv[]) {
         QUERY_PROMPT + "a city council meeting"
     });
 
-    // one batch of documents of any modality, the parts of every sample in order
+    // documents of any modality in one batch; a sample's parts go in order
     auto documents = model.embedBatch({
         cats,
         {cats, "Two cats are sleeping."},
