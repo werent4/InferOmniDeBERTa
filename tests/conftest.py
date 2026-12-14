@@ -1,5 +1,5 @@
-# The tests run against the installed package. The models come from OMNI_TEST_EMBEDDER / OMNI_TEST_BASE (paths to
-# .gguf files) or are downloaded from Hugging Face (q8_0). OMNI_TEST_DEVICE selects the device, cpu by default.
+import hashlib
+import json
 import os
 from pathlib import Path
 
@@ -7,8 +7,11 @@ import pytest
 
 import inferomnideberta as omni
 
+collect_ignore = ["test_tasks.py"]
+
 ASSETS = Path(__file__).resolve().parents[1] / "examples" / "assets"
 DEVICE = os.environ.get("OMNI_TEST_DEVICE", "cpu")
+GOLDEN = json.loads((Path(__file__).resolve().parent / "golden" / "OmniDeBERTa-100M-A30M-Embedder.json").read_text())
 
 
 def _path(env: str, repo: str) -> str:
@@ -20,9 +23,29 @@ def _path(env: str, repo: str) -> str:
     return hf_hub_download(repo, f"gguf/{name}-q8_0.gguf")
 
 
+def _sha256(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 @pytest.fixture(scope="session")
 def embedder_path() -> str:
-    return _path("OMNI_TEST_EMBEDDER", "knowledgator/OmniDeBERTa-100M-A30M-Embedder")
+    version = GOLDEN["format_version"]
+    if version < omni.FORMAT_VERSION:
+        pytest.fail(f"the golden has the old format version {version}, the library reads {omni.FORMAT_VERSION}: "
+                    "make it again with scripts/make_golden.py")
+    if version > omni.FORMAT_VERSION:
+        pytest.fail(f"the golden has format version {version}, newer than the library reads ({omni.FORMAT_VERSION})")
+    path = os.environ.get("OMNI_TEST_EMBEDDER")
+    if not path:
+        from huggingface_hub import hf_hub_download
+        path = hf_hub_download(GOLDEN["repo"], GOLDEN["file"], revision=GOLDEN["revision"])
+    if _sha256(path) != GOLDEN["sha256"]:
+        pytest.fail(f"{path} is not the file of the golden ({GOLDEN['repo']}@{GOLDEN['revision']} {GOLDEN['file']})")
+    return path
 
 
 @pytest.fixture(scope="session")

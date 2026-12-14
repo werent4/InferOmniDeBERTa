@@ -25,6 +25,7 @@ from tokenizers import Tokenizer
 # everything else stays f32: biases, norms, conv kernels, and the embedding tables used elementwise
 # (rel_embeddings goes through ggml_norm, which takes f32 only).
 
+# omni::FORMAT_VERSION in include/omnideberta.h
 FORMAT_VERSION = 1
 FTYPES = {
     "fp32": gguf.LlamaFileType.ALL_F32,

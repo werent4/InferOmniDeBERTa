@@ -20,9 +20,6 @@ namespace omni {
 
 namespace {
 
-// omnideberta.format_version of the GGUF files this library reads (scripts/convert.py FORMAT_VERSION)
-const uint32_t FORMAT_VERSION = 1;
-
 // general.file_type (as llama.cpp) -> the type of the converted weights
 FType ftypeFromFileType(uint32_t file_type) {
     switch (file_type) {
@@ -82,9 +79,12 @@ Model Model::load(const std::string& path, const Options& options) {
     if (architecture != "omnideberta")
         throw std::runtime_error("Model: " + path + " is a " + architecture + " model, not an OmniDeBERTa one");
     const uint32_t version = weights->getUint32("omnideberta.format_version");
-    if (version != FORMAT_VERSION)
-        throw std::runtime_error("Model: " + path + " has format version " + std::to_string(version) + ", this library reads "
-            + std::to_string(FORMAT_VERSION) + ": convert the model with its scripts/convert.py");
+    if (version < FORMAT_VERSION)
+        throw std::runtime_error("Model: " + path + " has the old format version " + std::to_string(version) + ", this "
+            "library reads " + std::to_string(FORMAT_VERSION) + ": convert the model again with scripts/convert.py");
+    if (version > FORMAT_VERSION)
+        throw std::runtime_error("Model: " + path + " has format version " + std::to_string(version)
+            + ", newer than this library reads (" + std::to_string(FORMAT_VERSION) + "): update the library");
 
     auto impl = std::make_unique<Impl>();
     impl->config = Config::fromJson(

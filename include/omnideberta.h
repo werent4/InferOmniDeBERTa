@@ -42,6 +42,10 @@
 
 namespace omni {
 
+// omnideberta.format_version of the GGUF files this library reads
+// the same number as scripts/convert.py FORMAT_VERSION
+constexpr uint32_t FORMAT_VERSION = 1;
+
 enum class Device {
     CPU,
     CUDA, // needs ggml built with GGML_CUDA=ON
