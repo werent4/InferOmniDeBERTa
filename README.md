@@ -148,7 +148,19 @@ score = float(a @ b)
 caption = model.describe(omni.load_image("cats.png"))
 ```
 
-Inputs, batches, threads and logging: [python/README.md](python/README.md).
+More usage: [python/README.md](python/README.md).
+
+### Tests
+
+pytest against the installed package. The models come from `OMNI_TEST_EMBEDDER` / `OMNI_TEST_BASE` (paths to
+`.gguf` files) or are downloaded from Hugging Face (q8_0 of OmniDeBERTa-100M-A30M-Embedder and
+OmniDeBERTa-300M-A115M-Base, about 450 MB). `OMNI_TEST_DEVICE=cuda` runs them on the GPU.
+
+```sh
+pip install ".[hub]"
+pip install --group test     # pip 25.1+
+pytest
+```
 
 ## Benchmarks
 

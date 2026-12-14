@@ -14,6 +14,13 @@ dependencies = ["numpy"]
 image = ["pillow"]
 hub = ["huggingface_hub"]
 
+# pip install --group test (pip 25.1+)
+[dependency-groups]
+test = ["pytest", "huggingface_hub"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [tool.scikit-build]
 # protect the configuration against future changes in scikit-build-core
 minimum-version = "build-system.requires"
