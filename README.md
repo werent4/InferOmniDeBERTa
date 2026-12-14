@@ -3,7 +3,7 @@
 C++ and Python inference of the [OmniDeBERTa](https://arxiv.org/abs/2612.11176) models on
 [ggml](https://github.com/ggml-org/ggml):
 embeddings, image descriptions, transcripts, segmentation and masked words for text, images and audio,
-on CPU, CUDA and BLAS. One encoder for the three modalities, weights in fp32, fp16 or q8_0.
+on CPU, CUDA, Metal and BLAS. One encoder for the three modalities, weights in fp32, fp16 or q8_0.
 
 ## Models
 
@@ -39,6 +39,7 @@ cmake --build build -j
 | CPU | `cmake -B build` |
 | CUDA | `cmake -B build -DGGML_CUDA=ON` |
 | BLAS | `cmake -B build -DGGML_BLAS=ON -DGGML_BLAS_VENDOR=OpenBLAS` |
+| Metal (macOS) | `cmake -B build`: on macOS ggml builds Metal and BLAS (Accelerate) by default |
 
 - The build is Release unless `CMAKE_BUILD_TYPE` says otherwise.
 - On the CPU, the llamafile matrix kernels of ggml are on by default; `-DGGML_LLAMAFILE=OFF` turns them off.
@@ -71,7 +72,7 @@ python scripts/convert.py --model OmniDeBERTa-300M-A115M-Base --ftype q8_0
 #include "omnideberta.h"
 
 omni::Options options;
-options.device = omni::Device::CUDA; // CPU, CUDA or BLAS
+options.device = omni::Device::CUDA; // CPU, CUDA, METAL or BLAS
 omni::Model model = omni::Model::load("OmniDeBERTa-300M-A115M-Base-q8_0.gguf", options);
 
 // embeddings, L2-normalized, in one space for the three modalities
@@ -125,7 +126,7 @@ and an MSVC no older than the library's (the API passes `std::string` and `std::
 
 ### Examples
 
-`build/examples/<name>_example <model.gguf> [cpu|cuda|blas]`:
+`build/examples/<name>_example <model.gguf> [cpu|cuda|blas|metal]`:
 
 | Example | What it shows |
 |---|---|
@@ -143,6 +144,8 @@ pip install ".[hub]" # from the cloned repo; CPU
 CMAKE_ARGS="-DGGML_CUDA=ON" pip install ".[hub]"    # CUDA
 ```
 
+On macOS the plain `pip install` includes Metal: `device="metal"`.
+
 ```python
 import inferomnideberta as omni
 
@@ -159,7 +162,7 @@ More usage: [python/README.md](python/README.md).
 
 pytest against the installed package. The models come from `OMNI_TEST_EMBEDDER` / `OMNI_TEST_BASE` (paths to
 `.gguf` files) or are downloaded from Hugging Face (q8_0 of OmniDeBERTa-100M-A30M-Embedder and
-OmniDeBERTa-300M-A115M-Base, about 450 MB). `OMNI_TEST_DEVICE=cuda` runs them on the GPU.
+OmniDeBERTa-300M-A115M-Base, about 450 MB). `OMNI_TEST_DEVICE=cuda` (or `metal`) runs them on the GPU.
 
 ```sh
 pip install ".[hub]"

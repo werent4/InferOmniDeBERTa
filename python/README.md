@@ -2,7 +2,7 @@
 
 Python bindings of [InferOmniDeBERTa](https://github.com/werent4/InferOmniDeBERTa): inference of the
 [OmniDeBERTa](https://arxiv.org/abs/2612.11176) models on ggml. Embeddings, image descriptions, transcripts,
-segmentation and masked words for text, images and audio, on CPU or CUDA.
+segmentation and masked words for text, images and audio, on CPU, CUDA or Metal.
 
 ## Install
 
@@ -13,6 +13,8 @@ git clone --recursive https://github.com/werent4/InferOmniDeBERTa && cd InferOmn
 pip install ".[hub]" # CPU; [hub] adds huggingface_hub for from_pretrained
 CMAKE_ARGS="-DGGML_CUDA=ON" pip install ".[hub]"    # CUDA
 ```
+
+On macOS the plain install includes Metal: `device="metal"`.
 
 ## Usage
 

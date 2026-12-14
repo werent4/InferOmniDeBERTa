@@ -3,7 +3,7 @@
 
 int main(int argc, char* argv[]) {
     if (argc < 2) {
-        std::cerr << "Usage: transcribe_example <model.gguf> [device=cpu|cuda|blas] [assets_dir=" OMNI_ASSETS_DIR "] [modalities=text,image,audio]\n";
+        std::cerr << "Usage: transcribe_example <model.gguf> [device=cpu|cuda|blas|metal] [assets_dir=" OMNI_ASSETS_DIR "] [modalities=text,image,audio]\n";
         return 1;
     }
 

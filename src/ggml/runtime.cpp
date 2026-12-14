@@ -6,6 +6,9 @@
 #ifdef GGML_USE_BLAS
 #include "ggml-blas.h"
 #endif
+#ifdef GGML_USE_METAL
+#include "ggml-metal.h"
+#endif
 #include <stdexcept>
 #include <vector>
 
@@ -74,6 +77,17 @@ void Runtime::initBackend(Device device, int n_threads) {
         m_backend = cuda;
 #else
         throw std::invalid_argument("Runtime: Device::CUDA needs ggml built with GGML_CUDA=ON");
+#endif
+    }
+
+    if (device == Device::METAL) {
+#ifdef GGML_USE_METAL
+        ggml_backend_t metal = ggml_backend_metal_init();
+        if (!metal)
+            throw std::runtime_error("Runtime: failed to init Metal backend");
+        m_backend = metal;
+#else
+        throw std::invalid_argument("Runtime: Device::METAL needs ggml built with GGML_METAL=ON");
 #endif
     }
 

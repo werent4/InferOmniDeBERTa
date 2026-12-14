@@ -4,7 +4,7 @@
 int main(int argc, char* argv[]) {
     const bool quiet = takeFlag(argc, argv, "--quiet");
     if (argc < 2) {
-        std::cerr << "Usage: embeddings_example <model.gguf> [device=cpu|cuda|blas] [modalities=text,image,audio] [--quiet]\n";
+        std::cerr << "Usage: embeddings_example <model.gguf> [device=cpu|cuda|blas|metal] [modalities=text,image,audio] [--quiet]\n";
         return 1;
     }
 

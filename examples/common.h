@@ -20,7 +20,8 @@ inline omni::Device parseDevice(const std::string& deviceStr) {
     if (deviceStr == "cuda" || deviceStr == "CUDA") return omni::Device::CUDA;
     if (deviceStr == "cpu"  || deviceStr == "CPU")  return omni::Device::CPU;
     if (deviceStr == "blas" || deviceStr == "BLAS") return omni::Device::BLAS;
-    throw std::invalid_argument("Unknown device: " + deviceStr + ". Use 'cpu', 'cuda' or 'blas'.");
+    if (deviceStr == "metal" || deviceStr == "METAL") return omni::Device::METAL;
+    throw std::invalid_argument("Unknown device: " + deviceStr + ". Use 'cpu', 'cuda', 'blas' or 'metal'.");
 }
 
 // takes "<name> <value>" out of the arguments; fallback without it

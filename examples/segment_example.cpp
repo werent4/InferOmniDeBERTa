@@ -33,7 +33,7 @@ void drawRect(omni::Image& image, int x0, int y0, int x1, int y1, uint8_t r, uin
 
 int main(int argc, char* argv[]) {
     if (argc < 2) {
-        std::cerr << "Usage: segment_example <model.gguf> [device=cpu|cuda|blas] [assets_dir=" OMNI_ASSETS_DIR "] [modalities=text,image,audio]\n";
+        std::cerr << "Usage: segment_example <model.gguf> [device=cpu|cuda|blas|metal] [assets_dir=" OMNI_ASSETS_DIR "] [modalities=text,image,audio]\n";
         return 1;
     }
 

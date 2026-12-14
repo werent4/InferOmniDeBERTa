@@ -33,7 +33,8 @@ omni::Device deviceFromString(const std::string& str) {
     if (str == "cpu") return omni::Device::CPU;
     if (str == "cuda") return omni::Device::CUDA;
     if (str == "blas") return omni::Device::BLAS;
-    throw std::invalid_argument("Unknown device: " + str + ". Use 'cpu', 'cuda' or 'blas'");
+    if (str == "metal") return omni::Device::METAL;
+    throw std::invalid_argument("Unknown device: " + str + ". Use 'cpu', 'cuda', 'blas' or 'metal'");
 }
 
 omni::Modality modalityFromString(const std::string& str) {
