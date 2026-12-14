@@ -224,3 +224,10 @@ the method, and how to run it: [benchmarks/](benchmarks/README.md).
   url           = {https://arxiv.org/abs/2612.11176}
 }
 ```
+
+## License
+
+Apache-2.0, see [LICENSE](LICENSE). The library includes third-party code under permissive licenses: ggml (MIT),
+cJSON (MIT), stb (MIT or public domain), tokenizers-cpp and Hugging Face `tokenizers` (Apache-2.0) with their Rust
+dependencies (MIT / Apache-2.0, Oniguruma under BSD-2-Clause); the Python module also includes nanobind
+(BSD-3-Clause). The OmniDeBERTa models are released under Apache-2.0 on Hugging Face.
