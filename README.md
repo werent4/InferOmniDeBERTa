@@ -139,12 +139,24 @@ and an MSVC no older than the library's (the API passes `std::string` and `std::
 
 ## Python
 
+From the cloned repo. `[hub]` adds huggingface_hub for `from_pretrained`.
+
+### Windows, Linux
+
 ```sh
-pip install ".[hub]" # from the cloned repo; CPU
-CMAKE_ARGS="-DGGML_CUDA=ON" pip install ".[hub]"    # CUDA
+pip install ".[hub]" # CPU
+CMAKE_ARGS="-DGGML_CUDA=ON" pip install ".[hub]"    # CUDA: device="cuda"
 ```
 
-On macOS the plain `pip install` includes Metal: `device="metal"`.
+### macOS
+
+```sh
+pip install ".[hub]"    # CPU and Metal: device="metal"
+```
+
+Needs the Xcode Command Line Tools (`xcode-select --install`).
+
+### Usage
 
 ```python
 import inferomnideberta as omni
