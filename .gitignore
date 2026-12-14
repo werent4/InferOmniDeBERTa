@@ -9,3 +9,5 @@ __pycache__/
 bench/
 dist/
 examples/*.py
+.venv
+.env

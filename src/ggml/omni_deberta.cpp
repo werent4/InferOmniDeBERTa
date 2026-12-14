@@ -168,12 +168,12 @@ static deberta_inter_ffn_tensors omni_deberta_expert_tensors(const omni_deberta_
     static const char* expert_prefix[OMNI_DEBERTA_N_EXPERTS] = { "", "image_", "audio_" };
     const std::string prefix = "encoder.layer." + std::to_string(il) + "." + expert_prefix[expert];
     return {
-        .inter_w = model.tensors.at(prefix + "intermediate.dense.weight"),
-        .inter_b = model.tensors.at(prefix + "intermediate.dense.bias"),
-        .out_w   = model.tensors.at(prefix + "output.dense.weight"),
-        .out_b   = model.tensors.at(prefix + "output.dense.bias"),
-        .ln_w    = model.tensors.at(prefix + "output.LayerNorm.weight"),
-        .ln_b    = model.tensors.at(prefix + "output.LayerNorm.bias"),
+        /*.inter_w =*/ model.tensors.at(prefix + "intermediate.dense.weight"),
+        /*.inter_b =*/ model.tensors.at(prefix + "intermediate.dense.bias"),
+        /*.out_w   =*/ model.tensors.at(prefix + "output.dense.weight"),
+        /*.out_b   =*/ model.tensors.at(prefix + "output.dense.bias"),
+        /*.ln_w    =*/ model.tensors.at(prefix + "output.LayerNorm.weight"),
+        /*.ln_b    =*/ model.tensors.at(prefix + "output.LayerNorm.bias"),
     };
 }
 
@@ -314,25 +314,25 @@ ggml_tensor* omni_deberta_build_graph_in_ctx(
         tensors.at("encoder.LayerNorm.weight"), tensors.at("encoder.LayerNorm.bias"), hparams.layer_norm_eps);
 
     deberta_layer_params layer_params = {
-        .layer_norm_eps = hparams.layer_norm_eps,
-        .use_c2p        = deberta_use_c2p(hparams),
-        .use_p2c        = deberta_use_p2c(hparams),
-        .center_pos_key = true,
+        /*.layer_norm_eps =*/ hparams.layer_norm_eps,
+        /*.use_c2p        =*/ deberta_use_c2p(hparams),
+        /*.use_p2c        =*/ deberta_use_p2c(hparams),
+        /*.center_pos_key =*/ true,
     };
 
     for (int il = 0; il < hparams.num_hidden_layers; il++) {
         const std::string prefix = "encoder.layer." + std::to_string(il) + ".";
         deberta_attn_tensors attn_tensors = {
-            .q_w   = tensors.at(prefix + "attention.self.query_proj.weight"),
-            .q_b   = tensors.at(prefix + "attention.self.query_proj.bias"),
-            .k_w   = tensors.at(prefix + "attention.self.key_proj.weight"),
-            .k_b   = tensors.at(prefix + "attention.self.key_proj.bias"),
-            .v_w   = tensors.at(prefix + "attention.self.value_proj.weight"),
-            .v_b   = tensors.at(prefix + "attention.self.value_proj.bias"),
-            .out_w = tensors.at(prefix + "attention.output.dense.weight"),
-            .out_b = tensors.at(prefix + "attention.output.dense.bias"),
-            .ln_w  = tensors.at(prefix + "attention.output.LayerNorm.weight"),
-            .ln_b  = tensors.at(prefix + "attention.output.LayerNorm.bias"),
+            /*.q_w   =*/ tensors.at(prefix + "attention.self.query_proj.weight"),
+            /*.q_b   =*/ tensors.at(prefix + "attention.self.query_proj.bias"),
+            /*.k_w   =*/ tensors.at(prefix + "attention.self.key_proj.weight"),
+            /*.k_b   =*/ tensors.at(prefix + "attention.self.key_proj.bias"),
+            /*.v_w   =*/ tensors.at(prefix + "attention.self.value_proj.weight"),
+            /*.v_b   =*/ tensors.at(prefix + "attention.self.value_proj.bias"),
+            /*.out_w =*/ tensors.at(prefix + "attention.output.dense.weight"),
+            /*.out_b =*/ tensors.at(prefix + "attention.output.dense.bias"),
+            /*.ln_w  =*/ tensors.at(prefix + "attention.output.LayerNorm.weight"),
+            /*.ln_b  =*/ tensors.at(prefix + "attention.output.LayerNorm.bias"),
         };
 
         // HF OmniDebertaEncoder: with images, the layers of relative_2d_layers take the 2-D positions

@@ -18,12 +18,20 @@ bool skipped(const std::vector<std::string>& skip, const std::string& name) {
     return false;
 }
 
+int seekTo(FILE* f, size_t offset) {
+#ifdef _WIN32
+    return _fseeki64(f, (__int64)offset, SEEK_SET);
+#else
+    return fseek(f, (long)offset, SEEK_SET);
+#endif
+}
+
 } // namespace
 
 Weights::Weights(const std::string& path) : m_path(path) {
     struct gguf_init_params params = {
-        .no_alloc = true,
-        .ctx      = &m_meta,
+        /*.no_alloc =*/ true,
+        /*.ctx      =*/ &m_meta,
     };
     m_gguf = gguf_init_from_file(path.c_str(), params);
     if (!m_gguf)
@@ -73,9 +81,9 @@ std::vector<int32_t> Weights::getInt32Array(const std::string& key) const {
 void Weights::createTensors(const std::vector<std::string>& skip) {
     const int64_t n_tensors = gguf_get_n_tensors(m_gguf);
     struct ggml_init_params params = {
-        .mem_size   = (n_tensors + 1) * ggml_tensor_overhead(),
-        .mem_buffer = NULL,
-        .no_alloc   = true,
+        /*.mem_size   =*/ (n_tensors + 1) * ggml_tensor_overhead(),
+        /*.mem_buffer =*/ NULL,
+        /*.no_alloc   =*/ true,
     };
     m_ctx = ggml_init(params);
     if (!m_ctx)
@@ -110,7 +118,7 @@ void Weights::load(ggml_backend_t backend) {
     for (const auto& [name, tensor] : m_tensors) {
         const int64_t id = gguf_find_tensor(m_gguf, name.c_str());
         const size_t nbytes = ggml_nbytes(tensor);
-        if (fseek(f, (long)(data_offset + gguf_get_tensor_offset(m_gguf, id)), SEEK_SET) != 0) {
+        if (seekTo(f, data_offset + gguf_get_tensor_offset(m_gguf, id)) != 0) {
             error = "truncated data of tensor '" + name + "'";
             break;
         }

@@ -106,9 +106,9 @@ Outputs Runtime::infer(const InferInput& input) {
     const size_t buf_size = ggml_tensor_overhead() * m_maxNodes + ggml_graph_overhead_custom(m_maxNodes, false);
     std::vector<uint8_t> buf(buf_size);
     struct ggml_init_params params = {
-        .mem_size   = buf_size,
-        .mem_buffer = buf.data(),
-        .no_alloc   = true,
+        /*.mem_size   =*/ buf_size,
+        /*.mem_buffer =*/ buf.data(),
+        /*.no_alloc   =*/ true,
     };
     ggml_context* ctx = ggml_init(params);
     if (!ctx) throw std::runtime_error("Runtime: failed to init context");

@@ -10,6 +10,10 @@
 #define STBI_ONLY_JPEG
 #include "stb_image.h"
 
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
 namespace omni {
 
 // Port of Pillow's Resample.c (8 bits per channel).
