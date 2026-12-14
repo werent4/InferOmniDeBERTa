@@ -14,9 +14,13 @@ dependencies = ["numpy"]
 image = ["pillow"]
 hub = ["huggingface_hub"]
 
-# pip install --group test (pip 25.1+)
+# for working in the repo, not in the package: pip install --group <name> (pip 25.1+)
 [dependency-groups]
 test = ["pytest", "huggingface_hub"]
+# scripts/
+convert = ["gguf", "numpy", "safetensors", "tokenizers", "torch", "pillow", "transformers>=5.23"]
+# benchmarks/
+bench = [{include-group = "convert"}, "onnxruntime"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

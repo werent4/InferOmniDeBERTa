@@ -126,7 +126,7 @@ from these lines. The model: the checkpoint with its `onnx/` graphs, converted t
 (see [Convert a checkpoint](../README.md#convert-a-checkpoint)).
 
 ```sh
-pip install -r benchmarks/requirements.txt
+pip install --group bench   # pip 25.1+
 cmake -B build -DOMNI_TIMINGS=ON && cmake --build build -j
 M=OmniDeBERTa-100M-A30M-Embedder
 

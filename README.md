@@ -54,7 +54,7 @@ another export. It writes one GGUF file with everything the library loads: the w
 tokenizer of the checkpoint, by default `<model>/gguf/<model>-<ftype>.gguf` (`--outfile` for another path).
 
 ```sh
-pip install -r requirements.txt
+pip install --group convert   # pip 25.1+
 hf download knowledgator/OmniDeBERTa-300M-A115M-Base --local-dir OmniDeBERTa-300M-A115M-Base
 python scripts/convert.py --model OmniDeBERTa-300M-A115M-Base --ftype fp32
 python scripts/convert.py --model OmniDeBERTa-300M-A115M-Base --ftype fp16
