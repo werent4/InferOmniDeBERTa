@@ -19,10 +19,21 @@ else()
     set(TOKENIZERS_C_LIB ${TOKENIZERS_C_TARGET_DIR}/release/libtokenizers_c.a)
 endif()
 
+# the versions of all the crates are pinned by tokenizers_c.Cargo.lock: cargo reads Cargo.lock next to Cargo.toml, so
+# the crate is copied into the build directory with it and built --locked (fails if the lock does not fit Cargo.toml).
+# To update the lock: cargo update in <build>/thirdparty/tokenizers_c_src, then copy its Cargo.lock here
+set(TOKENIZERS_C_SOURCE_DIR ${CMAKE_CURRENT_BINARY_DIR}/tokenizers_c_src)
+configure_file(tokenizers-cpp/rust/Cargo.toml ${TOKENIZERS_C_SOURCE_DIR}/Cargo.toml COPYONLY)
+configure_file(tokenizers-cpp/rust/src/lib.rs ${TOKENIZERS_C_SOURCE_DIR}/src/lib.rs COPYONLY)
+configure_file(tokenizers_c.Cargo.lock ${TOKENIZERS_C_SOURCE_DIR}/Cargo.lock COPYONLY)
+
 add_custom_command(
     OUTPUT ${TOKENIZERS_C_LIB}
-    COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${TOKENIZERS_C_TARGET_DIR} ${CARGO_EXECUTABLE} build --release
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tokenizers-cpp/rust
+    COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${TOKENIZERS_C_TARGET_DIR}
+        ${CARGO_EXECUTABLE} build --release --locked
+    DEPENDS ${TOKENIZERS_C_SOURCE_DIR}/Cargo.toml ${TOKENIZERS_C_SOURCE_DIR}/src/lib.rs
+        ${TOKENIZERS_C_SOURCE_DIR}/Cargo.lock
+    WORKING_DIRECTORY ${TOKENIZERS_C_SOURCE_DIR}
     COMMENT "Building the Rust tokenizer (tokenizers_c)"
 )
 add_custom_target(tokenizers_c_build DEPENDS ${TOKENIZERS_C_LIB})

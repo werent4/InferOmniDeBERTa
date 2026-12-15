@@ -9,7 +9,7 @@ find_package(nanobind CONFIG REQUIRED)
 # STABLE_ABI: one module for Python 3.12+ (abi3), ignored by the older ones; NB_STATIC: nanobind inside it
 nanobind_add_module(_core STABLE_ABI NB_STATIC bindings.cpp)
 target_link_libraries(_core PRIVATE omnideberta)
-# inferomnideberta.__version__: project(omnideberta VERSION ...) in the top CMakeLists.txt
+
 target_compile_definitions(_core PRIVATE OMNI_VERSION="${omnideberta_VERSION}")
 
 # only PyInit__core is exported, nothing of the static libraries inside (ggml, cJSON, the tokenizer), which then
