@@ -107,7 +107,6 @@ std::vector<omni::Prediction> words = model.fillMask("Paris is the [MASK] of Fra
 The whole API is in [include/omnideberta.h](include/omnideberta.h). In a CMake project:
 
 ```cmake
-set(OMNI_BUILD_EXAMPLES OFF)
 add_subdirectory(InferOmniDeBERTa)
 target_link_libraries(app PRIVATE omnideberta)
 ```

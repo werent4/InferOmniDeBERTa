@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Check the version
+        run: |
+          VERSION=$(sed -n 's/^project(omnideberta VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::the tag $GITHUB_REF_NAME is not the version of CMakeLists.txt ($VERSION)"
+            exit 1
+          fi
+          echo "NAME=inferomnideberta-$VERSION" >> "$GITHUB_ENV"
+
+      - name: Archive
+        run: |
+          git ls-files --recurse-submodules \
+            | grep -v -e '^thirdparty/tokenizers-cpp/sentencepiece/' -e '^thirdparty/tokenizers-cpp/msgpack/' \
+            | tar -czf "$NAME.tar.gz" --transform "s,^,$NAME/," -T -
+          sha256sum "$NAME.tar.gz" > "$NAME.tar.gz.sha256"
+          ls -l "$NAME".tar.gz*
+
+      # the archive alone has to build
+      - name: Build from the archive
+        run: |
+          mkdir check && tar -xzf "$NAME.tar.gz" -C check
+          cmake -S "check/$NAME" -B check/build -DGGML_NATIVE=OFF
+          cmake --build check/build -j 4
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$NAME.tar.gz" "$NAME.tar.gz.sha256" \
+            --draft --title "$GITHUB_REF_NAME" --generate-notes

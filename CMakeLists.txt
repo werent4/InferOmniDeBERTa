@@ -3,7 +3,14 @@ project(omnideberta VERSION 0.0.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(OMNI_BUILD_EXAMPLES ON CACHE BOOL "Whether to build the examples")
+# the examples by default only in a build of this project, not under add_subdirectory / FetchContent
+# (PROJECT_IS_TOP_LEVEL needs CMake 3.21)
+if (CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+    set(OMNI_BUILD_EXAMPLES_DEFAULT ON)
+else()
+    set(OMNI_BUILD_EXAMPLES_DEFAULT OFF)
+endif()
+option(OMNI_BUILD_EXAMPLES "Build the examples" ${OMNI_BUILD_EXAMPLES_DEFAULT})
 
 option(OMNI_TIMINGS "Measure the time of Model::run (Results::timings)" OFF)
 # the Python module inferomnideberta._core: pip install . (pyproject.toml) sets it
