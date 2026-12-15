@@ -32,8 +32,6 @@ jobs:
       - name: Build
         run: cmake --build build --config Release -j 4
 
-  # the Python package (GGML_NATIVE=OFF, as in the wheels) against the golden embeddings; the model of the golden
-  # (fp32 100M Embedder, ~420 MB) is cached until tests/golden changes
   test:
     runs-on: ubuntu-latest
     steps:
@@ -46,12 +44,11 @@ jobs:
           python-version: "3.12"
 
       - name: Cache the model
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.cache/huggingface/hub
           key: hf-${{ hashFiles('tests/golden/*.json') }}
 
-      # pip 25.1+ for --group
       - name: Install
         run: |
           python -m pip install --upgrade pip
