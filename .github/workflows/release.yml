@@ -4,7 +4,6 @@ on:
   workflow_dispatch:
   push:
     tags: ['v*']
-    branches: [build-wheels] # test the workflow before the merge, remove
 
 permissions:
   contents: read
