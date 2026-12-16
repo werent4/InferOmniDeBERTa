@@ -1,10 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
-project(omnideberta VERSION 0.0.1 LANGUAGES CXX)
+project(omnideberta VERSION 0.0.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-# the examples by default only in a build of this project, not under add_subdirectory / FetchContent
-# (PROJECT_IS_TOP_LEVEL needs CMake 3.21)
+
 if (CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
     set(OMNI_BUILD_EXAMPLES_DEFAULT ON)
 else()

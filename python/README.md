@@ -6,38 +6,49 @@ segmentation and masked words for text, images and audio, on CPU, CUDA or Metal.
 
 ## Install
 
-From source (Python 3.10+). Needs CMake 3.20+, a C++17 compiler and Rust (`cargo`). `".[av]"` instead of `.` adds
-pillow and soundfile: images and audio of more formats than `load_image` (PNG, JPEG) and `load_wav` (mono 16-bit WAV).
+```sh
+pip install inferomnideberta
+pip install "inferomnideberta[av]" # with pillow and soundfile
+```
+
+`load_image` (PNG, JPEG) and `load_wav` (mono 16-bit WAV) work without `[av]`, it is for the other formats.
+
+Wheels, for Python 3.10 and newer:
+
+| System | Devices |
+|---|---|
+| Linux x86_64 (glibc 2.28+) | `cpu` |
+| Windows x64 | `cpu` |
+| macOS 14+, Apple Silicon | `cpu`, `blas` (Accelerate), `metal` |
+
+The x86 wheels need a CPU with AVX2, FMA, F16C and BMI2 (Intel Haswell, AMD Zen and newer).
+
+### From source
+
+For CUDA, for the other systems and for a build optimized for your CPU. Needs CMake 3.20+, a C++17 compiler and Rust
+(`cargo`); on macOS the compiler is the one of the Xcode Command Line Tools (`xcode-select --install`).
+
+```sh
+pip install --no-binary inferomnideberta inferomnideberta # CPU; on macOS also Metal
+CMAKE_ARGS="-DGGML_CUDA=ON" pip install --no-binary inferomnideberta inferomnideberta # CUDA: device="cuda"
+```
+
+Or from the repo:
 
 ```sh
 git clone --recursive https://github.com/werent4/InferOmniDeBERTa && cd InferOmniDeBERTa
+pip install .
 ```
-
-### Windows, Linux
-
-```sh
-pip install . # CPU
-CMAKE_ARGS="-DGGML_CUDA=ON" pip install . # CUDA: device="cuda"
-```
-
-### macOS
-
-```sh
-pip install . # CPU and Metal: device="metal"
-```
-
-The C++17 compiler is the one of the Xcode Command Line Tools (`xcode-select --install`). ggml builds Metal and BLAS
-(Accelerate) on macOS by default, no flags.
 
 ## Usage
 
 ```python
 import inferomnideberta as omni
-import soundfile
-from PIL import Image
+import soundfile # [av]
+from PIL import Image # [av]
 
-model = omni.Model.from_pretrained("knowledgator/OmniDeBERTa-300M-A115M-Base", ftype="q8_0", device="cuda")
-# or a local file: omni.Model("OmniDeBERTa-300M-A115M-Base-q8_0.gguf", device="cuda")
+model = omni.Model.from_pretrained("knowledgator/OmniDeBERTa-300M-A115M-Base", ftype="q8_0")
+# or a local file: omni.Model("OmniDeBERTa-300M-A115M-Base-q8_0.gguf"); device="metal" or "cuda": on the GPU
 
 a = model.embed("two cats on a blanket") # [dim]
 b = model.embed(Image.open("cats.png"))

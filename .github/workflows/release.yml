@@ -68,7 +68,7 @@ jobs:
       # before the tests: to look at a wheel that fails them
       - uses: actions/upload-artifact@v7
         with:
-          name: wheels-${{ matrix.os }}
+          name: pypi-wheels-${{ matrix.os }}
           path: dist/*.whl
           if-no-files-found: error
 
@@ -89,8 +89,27 @@ jobs:
           pip install --group test
           pytest -q
 
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Build the sdist
+        run: |
+          pipx run build --outdir dist
+          pipx run twine check --strict dist/*
+          ls -l dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pypi-sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
   release:
-    needs: [source, wheels]
+    needs: [source, wheels, sdist]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -107,3 +126,23 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release create "$GITHUB_REF_NAME" source/* --draft --title "$GITHUB_REF_NAME" --generate-notes
+
+  pypi:
+    needs: [source, wheels, sdist]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/inferomnideberta/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pypi-*
+          path: dist
+          merge-multiple: true
+
+      - run: ls -l dist
+
+      - uses: pypa/gh-action-pypi-publish@release/v1
