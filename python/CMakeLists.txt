@@ -18,4 +18,4 @@ if (UNIX AND NOT APPLE)
     target_link_options(_core PRIVATE "LINKER:--exclude-libs,ALL")
 endif()
 
-install(TARGETS _core LIBRARY DESTINATION inferomnideberta)
+install(TARGETS _core LIBRARY DESTINATION inferomnideberta COMPONENT python)
