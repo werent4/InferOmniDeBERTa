@@ -26,6 +26,12 @@ TARGETS = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "aarch64-apple-
 # libgomp of manylinux_2_28 and the standard library of Rust: their texts are not on this machine
 GCC = "https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-8.5.0/"
 RUST = "https://raw.githubusercontent.com/rust-lang/rust/1.88.0/"
+MICROSOFT = """\
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+The Microsoft Visual C++ runtime and its OpenMP library, redistributed under the license terms of Microsoft Visual
+Studio (https://visualstudio.microsoft.com/license-terms/) as files of its redistribution list
+(https://learn.microsoft.com/visualstudio/releases/2022/redistribution)."""
 RULE = "=" * 80
 
 
@@ -116,6 +122,8 @@ sections = [
      "package of AlmaLinux 8;\nsources: https://repo.almalinux.org/vault/8/BaseOS/Source/Packages/)",
      "GPL-3.0-or-later WITH GCC-exception-3.1",
      download(GCC + "COPYING.RUNTIME") + "\n\n" + download(GCC + "COPYING3")),
+    ("msvcp140.dll, vcomp140.dll (Windows wheels only: files of their own in inferomnideberta.libs, renamed by "
+     "delvewheel)", "Microsoft Visual Studio redistributable files", MICROSOFT),
 ]
 sections += [(f"{name} {version} (Rust crate)", license, crate_license(name, directory))
              for (name, version), (license, directory) in sorted(crates.items())]

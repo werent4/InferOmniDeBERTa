@@ -1206,6 +1206,16 @@ Public License instead of this License.  But first, please read
 <http://www.gnu.org/philosophy/why-not-lgpl.html>.
 
 ================================================================================
+msvcp140.dll, vcomp140.dll (Windows wheels only: files of their own in inferomnideberta.libs, renamed by delvewheel): Microsoft Visual Studio redistributable files
+================================================================================
+
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+The Microsoft Visual C++ runtime and its OpenMP library, redistributed under the license terms of Microsoft Visual
+Studio (https://visualstudio.microsoft.com/license-terms/) as files of its redistribution list
+(https://learn.microsoft.com/visualstudio/releases/2022/redistribution).
+
+================================================================================
 ahash 0.8.17 (Rust crate): MIT OR Apache-2.0
 ================================================================================
 

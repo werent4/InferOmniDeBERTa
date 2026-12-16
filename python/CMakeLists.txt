@@ -16,6 +16,8 @@ target_compile_definitions(_core PRIVATE OMNI_VERSION="${omnideberta_VERSION}")
 # cannot clash with another ggml of the process
 if (UNIX AND NOT APPLE)
     target_link_options(_core PRIVATE "LINKER:--exclude-libs,ALL")
+elseif (APPLE)
+    target_link_options(_core PRIVATE "LINKER:-exported_symbol,_PyInit__core")
 endif()
 
 install(TARGETS _core LIBRARY DESTINATION inferomnideberta COMPONENT python)
