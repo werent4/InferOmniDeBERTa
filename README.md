@@ -138,19 +138,19 @@ and an MSVC no older than the library's (the API passes `std::string` and `std::
 
 ## Python
 
-From the cloned repo. `[hub]` adds huggingface_hub for `from_pretrained`.
+From the cloned repo. `".[av]"` instead of `.` adds pillow and soundfile: images and audio of more formats.
 
 ### Windows, Linux
 
 ```sh
-pip install ".[hub]" # CPU
-CMAKE_ARGS="-DGGML_CUDA=ON" pip install ".[hub]"    # CUDA: device="cuda"
+pip install .    # CPU
+CMAKE_ARGS="-DGGML_CUDA=ON" pip install .    # CUDA: device="cuda"
 ```
 
 ### macOS
 
 ```sh
-pip install ".[hub]"    # CPU and Metal: device="metal"
+pip install .    # CPU and Metal: device="metal"
 ```
 
 Needs the Xcode Command Line Tools (`xcode-select --install`).
@@ -177,7 +177,7 @@ downloaded from Hugging Face at the pinned revision or taken from `OMNI_TEST_EMB
 `OMNI_TEST_DEVICE=cuda` (or `metal`) runs them on the GPU.
 
 ```sh
-pip install ".[hub]"
+pip install .
 pip install --group test     # pip 25.1+
 pytest
 ```

@@ -147,10 +147,7 @@ class Model:
                         n_threads: int = 0, **hub_kwargs) -> "Model":
         """Downloads gguf/<model>-<ftype>.gguf of a Hugging Face repo (ftype: "fp32", "fp16" or "q8_0") and loads it;
         hub_kwargs go to huggingface_hub.hf_hub_download (revision, cache_dir, token, ...)."""
-        try:
-            from huggingface_hub import hf_hub_download
-        except ImportError as e:
-            raise ImportError("from_pretrained needs huggingface_hub: pip install huggingface_hub") from e
+        from huggingface_hub import hf_hub_download
         name = repo_id.rstrip("/").split("/")[-1]
         path = hf_hub_download(repo_id, f"gguf/{name}-{ftype}.gguf", **hub_kwargs)
         return cls(path, device=device, modalities=modalities, n_threads=n_threads)

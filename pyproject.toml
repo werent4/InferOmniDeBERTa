@@ -4,23 +4,41 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "inferomnideberta"
-# the version is project(omnideberta VERSION ...) in CMakeLists.txt,
+# the version is project(omnideberta VERSION ...) in CMakeLists.txt
 dynamic = ["version"]
 description = "OmniDeBERTa inference (ggml): embeddings, descriptions, transcripts, referring segmentation and masked words for text, images and audio"
 readme = "python/README.md"
 license = "Apache-2.0"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "THIRD_PARTY_LICENSES"]
 authors = [{ name = "Dmytro Vodianytskyi" }]
 requires-python = ">=3.10"
-dependencies = ["numpy"]
+dependencies = ["numpy", "huggingface_hub"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.urls]
+Repository = "https://github.com/werent4/InferOmniDeBERTa"
+Issues = "https://github.com/werent4/InferOmniDeBERTa/issues"
 
 [project.optional-dependencies]
-image = ["pillow"]
-hub = ["huggingface_hub"]
+# images and audio of more formats than load_image and load_wav
+av = ["pillow", "soundfile"]
 
 # for working in the repo, not in the package: pip install --group <name> (pip 25.1+)
 [dependency-groups]
-test = ["pytest", "huggingface_hub"]
+test = ["pytest"]
 # scripts/
 convert = ["gguf", "numpy", "safetensors", "tokenizers", "torch", "pillow", "transformers>=5.23"]
 # benchmarks/
@@ -39,6 +57,11 @@ wheel.py-api = "cp312"
 wheel.packages = ["python/inferomnideberta"]
 cmake.build-type = "Release"
 
+install.components = ["python"]
+
+# not needed to build: only the rust/ crate of tokenizers-cpp is used
+sdist.exclude = [".github", "thirdparty/tokenizers-cpp/sentencepiece", "thirdparty/tokenizers-cpp/msgpack"]
+
 [tool.scikit-build.metadata.version]
 provider = "scikit_build_core.metadata.regex"
 input = "CMakeLists.txt"
@@ -47,3 +70,23 @@ regex = 'project\(omnideberta VERSION (?P<value>[0-9.]+)'
 [tool.scikit-build.cmake.define]
 OMNI_BUILD_PYTHON = "ON"
 OMNI_BUILD_EXAMPLES = "OFF"
+
+[tool.cibuildwheel]
+build = ["cp310-*", "cp311-*", "cp312-*"]
+
+environment = { SKBUILD_CMAKE_DEFINE = "GGML_NATIVE=OFF" }
+test-command = 'python -c "import inferomnideberta; print(inferomnideberta.__version__)"'
+
+[tool.cibuildwheel.linux]
+archs = ["x86_64"]
+skip = ["*-musllinux_*"]
+manylinux-x86_64-image = "manylinux_2_28"
+before-all = "curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal"
+
+[tool.cibuildwheel.windows]
+archs = ["AMD64"]
+
+[tool.cibuildwheel.macos]
+archs = ["arm64"]
+
+environment = { SKBUILD_CMAKE_DEFINE = "GGML_NATIVE=OFF", MACOSX_DEPLOYMENT_TARGET = "14.0" }

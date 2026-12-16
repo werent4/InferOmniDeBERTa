@@ -52,7 +52,7 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install ".[hub]" -C cmake.define.GGML_NATIVE=OFF
+          pip install . -C cmake.define.GGML_NATIVE=OFF
           pip install --group test
 
       - name: Test
