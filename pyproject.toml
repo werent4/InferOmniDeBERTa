@@ -35,6 +35,8 @@ Issues = "https://github.com/werent4/InferOmniDeBERTa/issues"
 [project.optional-dependencies]
 # images and audio of more formats than load_image and load_wav
 av = ["pillow", "soundfile"]
+# CUDA 12 for the CUDA wheels of our index
+cu12 = ["nvidia-cublas-cu12>=12.1,<13", "nvidia-cuda-runtime-cu12>=12.1,<13"]
 
 # for working in the repo, not in the package: pip install --group <name> (pip 25.1+)
 [dependency-groups]
@@ -70,6 +72,20 @@ regex = 'project\(omnideberta VERSION (?P<value>[0-9.]+)'
 [tool.scikit-build.cmake.define]
 OMNI_BUILD_PYTHON = "ON"
 OMNI_BUILD_EXAMPLES = "OFF"
+
+# the CUDA wheels of our index (OMNI_CUDA=12 in release.yml)
+[[tool.scikit-build.overrides]]
+if.env.OMNI_CUDA = "12"
+inherit.cmake.define = "append"
+cmake.define.GGML_CUDA = "ON"
+# flash attention is not used.
+cmake.define.GGML_CUDA_FA = "OFF"
+cmake.define.CMAKE_CUDA_ARCHITECTURES = ["75-real", "80-real", "86-real", "89-real", "90", "120-real"]
+# 0.1.0+cu12: newer than 0.1.0 of PyPI for pip; the whole table, an override replaces it
+metadata.version.provider = "scikit_build_core.metadata.regex"
+metadata.version.input = "CMakeLists.txt"
+metadata.version.regex = 'project\(omnideberta VERSION (?P<value>[0-9.]+)'
+metadata.version.result = "{value}+cu12"
 
 [tool.cibuildwheel]
 build = ["cp310-*", "cp311-*", "cp312-*"]

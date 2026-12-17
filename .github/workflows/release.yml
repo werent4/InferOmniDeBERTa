@@ -89,6 +89,83 @@ jobs:
           pip install --group test
           pytest -q
 
+  wheels-cuda:
+    strategy:
+      fail-fast: false
+      matrix:
+        # nvcc 12 knows Visual Studio up to 2022, windows-latest has 2026
+        os: [ubuntu-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      # on Linux in before-all, inside the manylinux container
+      - name: Install CUDA
+        if: runner.os == 'Windows'
+        run: |
+          base=https://developer.download.nvidia.com/compute/cuda/redist
+          for part in cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-12.9.79 \
+                      cuda_nvcc/windows-x86_64/cuda_nvcc-windows-x86_64-12.9.86 \
+                      cuda_cccl/windows-x86_64/cuda_cccl-windows-x86_64-12.9.27 \
+                      libcublas/windows-x86_64/libcublas-windows-x86_64-12.9.1.4; do
+            curl -sSfLo part.zip "$base/$part-archive.zip"
+            7z x -bd -y -oparts part.zip > /dev/null
+            rm part.zip
+          done
+          mkdir -p /c/cuda
+
+          for dir in parts/*/; do
+            cp -r "$dir"* /c/cuda/
+          done
+
+          echo 'CUDA_PATH=C:\cuda' >> "$GITHUB_ENV"
+          echo 'C:\cuda\bin' >> "$GITHUB_PATH"
+
+      # Ninja instead of Visual Studio: the CUDA integration of Visual Studio is not installed
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+
+      - name: Build the wheels
+        uses: pypa/cibuildwheel@v4.4.0
+        env:
+          CIBW_BUILD: cp312-*
+          CIBW_BEFORE_ALL_LINUX: >-
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal &&
+            curl -sSfo /etc/yum.repos.d/cuda-rhel8.repo
+            https://developer.download.nvidia.com/compute/cuda/repos/rhel8/x86_64/cuda-rhel8.repo &&
+            dnf install -y cuda-nvcc-12-9 cuda-cudart-devel-12-9 libcublas-devel-12-9 cuda-cccl-12-9
+            cuda-driver-devel-12-9
+          CIBW_ENVIRONMENT_LINUX: >-
+            OMNI_CUDA=12
+            SKBUILD_CMAKE_DEFINE="GGML_NATIVE=OFF"
+            PATH=/usr/local/cuda-12.9/bin:$PATH
+          CIBW_REPAIR_WHEEL_COMMAND_LINUX: >-
+            auditwheel repair -w {dest_dir} {wheel}
+            --exclude libcuda.so.1 --exclude libcudart.so.12 --exclude libcublas.so.12 --exclude libcublasLt.so.12
+          CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: >-
+            delvewheel repair -v -w {dest_dir} {wheel}
+            --exclude nvcuda.dll --exclude cudart64_12.dll --exclude cublas64_12.dll --exclude cublasLt64_12.dll
+          CIBW_ENVIRONMENT_WINDOWS: >-
+            OMNI_CUDA=12
+            SKBUILD_CMAKE_DEFINE="GGML_NATIVE=OFF"
+            CMAKE_GENERATOR=Ninja
+          CIBW_TEST_SKIP: "*"
+        with:
+          output-dir: dist
+
+      - run: ls -l dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cuda-wheels-${{ matrix.os }}
+          path: dist/*.whl
+          if-no-files-found: error
+
   sdist:
     runs-on: ubuntu-latest
     steps:
@@ -109,7 +186,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [source, wheels, sdist]
+    needs: [source, wheels, wheels-cuda, sdist]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -118,14 +195,22 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: source
-          path: source
+          path: assets
+
+      # index.yml links them once the release is published
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: cuda-wheels-*
+          path: assets
+          merge-multiple: true
 
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" source/* --draft --title "$GITHUB_REF_NAME" --generate-notes
+          ls -l assets
+          gh release create "$GITHUB_REF_NAME" assets/* --draft --title "$GITHUB_REF_NAME" --generate-notes
 
   pypi:
     needs: [source, wheels, sdist]

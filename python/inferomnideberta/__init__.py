@@ -22,6 +22,7 @@ The messages of the library and of ggml go to the logger "inferomnideberta" (log
 to see them).
 """
 import atexit
+import ctypes
 import logging
 import os
 from dataclasses import dataclass
@@ -36,7 +37,33 @@ if os.name == "nt" and os.environ.get("CUDA_PATH"):
         if os.path.isdir(_path):
             os.add_dll_directory(_path)
 
-from . import _core
+
+def _load_nvidia_libraries():
+    try:
+        import nvidia
+    except ImportError:
+        return
+    libraries = (("cuda_runtime", ["libcudart.so.12"]), ("cublas", ["libcublasLt.so.12", "libcublas.so.12"]))
+    for root in nvidia.__path__:
+        for package, names in libraries:
+            if os.name == "nt":
+                path = os.path.join(root, package, "bin")
+                if os.path.isdir(path):
+                    os.add_dll_directory(path)
+                continue
+
+            # loaded by the full path: _core then finds them by name among the loaded libraries
+            for name in names:
+                path = os.path.join(root, package, "lib", name)
+                if os.path.exists(path):
+                    ctypes.CDLL(path, mode=ctypes.RTLD_GLOBAL)
+
+
+try:
+    from . import _core
+except ImportError:
+    _load_nvidia_libraries()
+    from . import _core
 
 __version__ = _core.__version__
 FORMAT_VERSION = _core.FORMAT_VERSION

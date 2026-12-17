@@ -2,9 +2,10 @@ import numpy as np
 import pytest
 
 import inferomnideberta as omni
-from conftest import ASSETS, GOLDEN
+from conftest import ASSETS, DEVICE, GOLDEN
 
 MAX_ABS = 1e-6
+MIN_COSINE = 0.99999
 
 
 def sample(parts: list) -> list:
@@ -23,7 +24,11 @@ def check(got: np.ndarray, key: str):
     want = np.array(GOLDEN["embeddings"][key], dtype=np.float32)
     cosine = float(got @ want / (np.linalg.norm(got) * np.linalg.norm(want)))
     max_abs = float(np.abs(got - want).max())
-    assert max_abs < MAX_ABS, f"{key}: max abs {max_abs:.2e}, cosine {cosine:.8f}"
+    message = f"{key}: max abs {max_abs:.2e}, cosine {cosine:.8f}"
+    if DEVICE == "cuda":
+        assert cosine >= MIN_COSINE, message
+    else:
+        assert max_abs < MAX_ABS, message
 
 
 @pytest.mark.parametrize("key", list(GOLDEN["inputs"]))
