@@ -23,7 +23,7 @@ hf download knowledgator/OmniDeBERTa-100M-A30M-Embedder gguf/OmniDeBERTa-100M-A3
 
 ## Build
 
-Platforms: Linux, Windows (MSVC).
+Platforms: Linux, Windows (MSVC), macOS (Apple Silicon).
 
 Requirements: CMake 3.20+, a C++17 compiler (GCC, Clang or MSVC) and Rust (`cargo`, for the tokenizer of
 [tokenizers-cpp](https://github.com/mlc-ai/tokenizers-cpp)). The dependencies are git submodules:
@@ -138,22 +138,14 @@ and an MSVC no older than the library's (the API passes `std::string` and `std::
 
 ## Python
 
-From the cloned repo. `".[av]"` instead of `.` adds pillow and soundfile: images and audio of more formats.
-
-### Windows, Linux
-
 ```sh
-pip install .    # CPU
-CMAKE_ARGS="-DGGML_CUDA=ON" pip install .    # CUDA: device="cuda"
+pip install inferomnideberta # CPU; on macOS also Metal: device="metal"
+pip install "inferomnideberta[cu12]" --extra-index-url https://werent4.github.io/InferOmniDeBERTa/whl/cu12 # CUDA
 ```
 
-### macOS
-
-```sh
-pip install .    # CPU and Metal: device="metal"
-```
-
-Needs the Xcode Command Line Tools (`xcode-select --install`).
+**The CUDA wheels need Python 3.12+** and an **NVIDIA driver**; `[av]` adds pillow and soundfile (images and audio of more
+formats). The wheels, the GPUs and the build from source: [python/README.md](python/README.md#install). From the
+cloned repo: `pip install .` (`CMAKE_ARGS="-DGGML_CUDA=ON"` for CUDA).
 
 ### Usage
 
