@@ -117,7 +117,11 @@ jobs:
             rm part.zip
           done
           mkdir -p /c/cuda
-          cp -r parts/*/* /c/cuda/
+
+          for dir in parts/*/; do
+            cp -r "$dir"* /c/cuda/
+          done
+
           echo 'CUDA_PATH=C:\cuda' >> "$GITHUB_ENV"
           echo 'C:\cuda\bin' >> "$GITHUB_PATH"
 
