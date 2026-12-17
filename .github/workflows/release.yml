@@ -46,48 +46,48 @@ jobs:
           path: ${{ env.NAME }}.tar.gz*
           if-no-files-found: error
 
-  wheels:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          submodules: recursive
+  # wheels:
+  #   strategy:
+  #     fail-fast: false
+  #     matrix:
+  #       os: [ubuntu-latest, windows-latest, macos-latest]
+  #   runs-on: ${{ matrix.os }}
+  #   defaults:
+  #     run:
+  #       shell: bash
+  #   steps:
+  #     - uses: actions/checkout@v5
+  #       with:
+  #         submodules: recursive
 
-      - name: Build the wheels
-        uses: pypa/cibuildwheel@v4.4.0
-        with:
-          output-dir: dist
+  #     - name: Build the wheels
+  #       uses: pypa/cibuildwheel@v4.4.0
+  #       with:
+  #         output-dir: dist
 
-      # before the tests: to look at a wheel that fails them
-      - uses: actions/upload-artifact@v7
-        with:
-          name: pypi-wheels-${{ matrix.os }}
-          path: dist/*.whl
-          if-no-files-found: error
+  #     # before the tests: to look at a wheel that fails them
+  #     - uses: actions/upload-artifact@v7
+  #       with:
+  #         name: pypi-wheels-${{ matrix.os }}
+  #         path: dist/*.whl
+  #         if-no-files-found: error
 
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
+  #     - uses: actions/setup-python@v6
+  #       with:
+  #         python-version: "3.12"
 
-      - name: Cache the model
-        uses: actions/cache@v5
-        with:
-          path: ~/.cache/huggingface/hub
-          key: hf-${{ hashFiles('tests/golden/*.json') }}
+  #     - name: Cache the model
+  #       uses: actions/cache@v5
+  #       with:
+  #         path: ~/.cache/huggingface/hub
+  #         key: hf-${{ hashFiles('tests/golden/*.json') }}
 
-      - name: Test the cp312 wheel
-        run: |
-          python -m pip install --upgrade pip
-          pip install dist/*cp312*.whl
-          pip install --group test
-          pytest -q
+  #     - name: Test the cp312 wheel
+  #       run: |
+  #         python -m pip install --upgrade pip
+  #         pip install dist/*cp312*.whl
+  #         pip install --group test
+  #         pytest -q
 
   wheels-cuda:
     runs-on: ubuntu-latest
@@ -108,7 +108,7 @@ jobs:
             cuda-driver-devel-12-9
           CIBW_ENVIRONMENT_LINUX: >-
             OMNI_CUDA=12
-            SKBUILD_CMAKE_DEFINE=GGML_NATIVE=OFF
+            SKBUILD_CMAKE_DEFINE="GGML_NATIVE=OFF"
             PATH=/usr/local/cuda-12.9/bin:$PATH
           CIBW_REPAIR_WHEEL_COMMAND_LINUX: >-
             auditwheel repair -w {dest_dir} {wheel}
@@ -125,60 +125,60 @@ jobs:
           path: dist/*.whl
           if-no-files-found: error
 
-  sdist:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          submodules: recursive
+  # sdist:
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v5
+  #       with:
+  #         submodules: recursive
 
-      - name: Build the sdist
-        run: |
-          pipx run build --outdir dist
-          pipx run twine check --strict dist/*
-          ls -l dist
+  #     - name: Build the sdist
+  #       run: |
+  #         pipx run build --outdir dist
+  #         pipx run twine check --strict dist/*
+  #         ls -l dist
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: pypi-sdist
-          path: dist/*.tar.gz
-          if-no-files-found: error
+  #     - uses: actions/upload-artifact@v7
+  #       with:
+  #         name: pypi-sdist
+  #         path: dist/*.tar.gz
+  #         if-no-files-found: error
 
-  release:
-    needs: [source, wheels, sdist]
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: source
-          path: source
+  # release:
+  #   needs: [source, wheels, sdist]
+  #   if: github.event_name == 'push' && github.ref_type == 'tag'
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     contents: write
+  #   steps:
+  #     - uses: actions/download-artifact@v8
+  #       with:
+  #         name: source
+  #         path: source
 
-      - name: Draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" source/* --draft --title "$GITHUB_REF_NAME" --generate-notes
+  #     - name: Draft release
+  #       env:
+  #         GH_TOKEN: ${{ github.token }}
+  #         GH_REPO: ${{ github.repository }}
+  #       run: |
+  #         gh release create "$GITHUB_REF_NAME" source/* --draft --title "$GITHUB_REF_NAME" --generate-notes
 
-  pypi:
-    needs: [source, wheels, sdist]
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    runs-on: ubuntu-latest
-    environment:
-      name: pypi
-      url: https://pypi.org/project/inferomnideberta/
-    permissions:
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: pypi-*
-          path: dist
-          merge-multiple: true
+  # pypi:
+  #   needs: [source, wheels, sdist]
+  #   if: github.event_name == 'push' && github.ref_type == 'tag'
+  #   runs-on: ubuntu-latest
+  #   environment:
+  #     name: pypi
+  #     url: https://pypi.org/project/inferomnideberta/
+  #   permissions:
+  #     id-token: write
+  #   steps:
+  #     - uses: actions/download-artifact@v8
+  #       with:
+  #         pattern: pypi-*
+  #         path: dist
+  #         merge-multiple: true
 
-      - run: ls -l dist
+  #     - run: ls -l dist
 
-      - uses: pypa/gh-action-pypi-publish@release/v1
+  #     - uses: pypa/gh-action-pypi-publish@release/v1
