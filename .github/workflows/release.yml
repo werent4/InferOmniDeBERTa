@@ -93,7 +93,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # nvcc 12 knows Visual Studio up to 2022, windows-latest has 2026
+        os: [ubuntu-latest, windows-2022]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
