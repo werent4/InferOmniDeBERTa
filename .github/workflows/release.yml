@@ -89,6 +89,42 @@ jobs:
           pip install --group test
           pytest -q
 
+  wheels-cuda:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Build the wheels
+        uses: pypa/cibuildwheel@v4.4.0
+        env:
+          CIBW_BUILD: cp312-*
+          CIBW_BEFORE_ALL_LINUX: >-
+            curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal &&
+            curl -sSfo /etc/yum.repos.d/cuda-rhel8.repo
+            https://developer.download.nvidia.com/compute/cuda/repos/rhel8/x86_64/cuda-rhel8.repo &&
+            dnf install -y cuda-nvcc-12-9 cuda-cudart-devel-12-9 libcublas-devel-12-9 cuda-cccl-12-9
+            cuda-driver-devel-12-9
+          CIBW_ENVIRONMENT_LINUX: >-
+            OMNI_CUDA=12
+            SKBUILD_CMAKE_DEFINE=GGML_NATIVE=OFF
+            PATH=/usr/local/cuda-12.9/bin:$PATH
+          CIBW_REPAIR_WHEEL_COMMAND_LINUX: >-
+            auditwheel repair -w {dest_dir} {wheel}
+            --exclude libcuda.so.1 --exclude libcudart.so.12 --exclude libcublas.so.12 --exclude libcublasLt.so.12
+          CIBW_TEST_SKIP: "*"
+        with:
+          output-dir: dist
+
+      - run: ls -l dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cuda-wheels-linux
+          path: dist/*.whl
+          if-no-files-found: error
+
   sdist:
     runs-on: ubuntu-latest
     steps:
