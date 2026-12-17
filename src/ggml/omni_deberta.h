@@ -64,7 +64,7 @@ bool omni_deberta_check_tensors(const omni_deberta_model* model, std::string& er
 // graph inputs filled by omni::Encoder::setInputs:
 //   "input_ids" I32 [seq, batch], "attention_masks" F32 [seq, batch] (0 / -INF): created by omni::Encoder::build
 //   "omni_modality_ids" I32 [seq * batch], "omni_token_mask" F32 [1, seq, batch] (0 / 1)
-//   "omni_c2p_idx", "omni_p2c_idx" I32 [2 * seq - 1]: the relative position indices of the token order
+//   "omni_c2p_idx", "omni_p2c_idx" I32 [deberta_rel_pos_rows(seq)]: the relative position indices of the token order
 //       (deberta_rel_pos_indices), each only with its attention term
 //   "omni_c2p_idx_2d" I32 [seq, seq, batch]: only with positions_2d; the c2p indices of the 2-D positions of the patches
 //   "omni_expert_order", "omni_expert_inverse" I32 [seq * batch]: only when the tokens go to several experts

@@ -33,8 +33,11 @@ bool deberta_check_hparams(deberta_hparams& hparams, std::string& error);
 // [0, 2 * span); p2c takes the index of -rel_pos
 int32_t deberta_rel_pos_index(int rel_pos, const deberta_hparams& hparams);
 
-// indices of the relative positions of the token order, [2 * seq - 1]: row r holds c2p rel_pos seq - 1 - r,
-// p2c r - (seq - 1)
+// rows of deberta_rel_pos_indices: 2 * seq - 1 rounded up to a multiple of 4
+inline int deberta_rel_pos_rows(int seq_len) { return (2 * seq_len - 1 + 3) / 4 * 4; }
+
+// indices of the relative positions of the token order, [deberta_rel_pos_rows]: row r < 2 * seq - 1 holds c2p rel_pos
+// seq - 1 - r, p2c r - (seq - 1); the padding rows repeat the last index and the relative shift never reads them
 std::vector<int32_t> deberta_rel_pos_indices(int seq_len, const deberta_hparams& hparams, bool p2c);
 
 struct deberta_layer_params {
@@ -60,7 +63,8 @@ struct deberta_inter_ffn_tensors {
 
 // disentangled self-attention + output dense, residual, LayerNorm;
 // rel_emb: normalized relative embeddings [hidden, >= 2 * att_span]; c2p_idx / p2c_idx: I32 graph inputs,
-// [2 * seq - 1] (deberta_rel_pos_indices); c2p_idx may also be the gather indices of every query [seq, seq(, batch)]
+// [deberta_rel_pos_rows] (deberta_rel_pos_indices); c2p_idx may also be the gather indices of every query
+// [seq, seq(, batch)]
 ggml_tensor* deberta_build_batch_attention(
     ggml_context* cctx,
     const deberta_layer_params& params,

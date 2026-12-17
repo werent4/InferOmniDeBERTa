@@ -26,9 +26,10 @@ bool deberta_check_hparams(deberta_hparams& hparams, std::string& error) {
 }
 
 std::vector<int32_t> deberta_rel_pos_indices(int seq_len, const deberta_hparams& hparams, bool p2c) {
-    std::vector<int32_t> idx(2 * seq_len - 1);
+    std::vector<int32_t> idx(deberta_rel_pos_rows(seq_len));
     for (int r = 0; r < 2 * seq_len - 1; r++)
         idx[r] = deberta_rel_pos_index(p2c ? r - (seq_len - 1) : (seq_len - 1) - r, hparams);
+    std::fill(idx.begin() + 2 * seq_len - 1, idx.end(), idx[2 * seq_len - 2]);
     return idx;
 }
 
@@ -40,8 +41,8 @@ int32_t deberta_rel_pos_index(int rel_pos, const deberta_hparams& hparams) {
     return std::clamp(bucket + att_span, 0, 2 * att_span - 1);
 }
 
-// relative shift: out[j, i, h, b] = src[j - i + seq - 1, i, h, b]; src [2 * seq - 1, seq, heads, batch] over the rows of
-// deberta_rel_pos_indices; returns a view [seq, seq, heads, batch]
+// relative shift: out[j, i, h, b] = src[j - i + seq - 1, i, h, b]; src [deberta_rel_pos_rows, seq, heads, batch] over the
+// rows of deberta_rel_pos_indices (reads rows 0 to 2 * seq - 2 only); returns a view [seq, seq, heads, batch]
 static ggml_tensor* deberta_shift_rel_pos(ggml_context* ctx, ggml_tensor* src) {
     const int64_t seq = src->ne[1];
     return ggml_view_4d(ctx, src, seq, seq, src->ne[2], src->ne[3],
@@ -115,7 +116,8 @@ ggml_tensor* deberta_build_batch_attention(
     ggml_tensor* rel_slice = ggml_view_2d(cctx, rel_emb, rel_emb->ne[0], n_pos, rel_emb->nb[1], 0);
     
     if (params.use_c2p) {
-        // [2 * seq - 1] indices: the rows of every relative position, then a shift; [seq, seq(, batch)]: a gather
+        // [deberta_rel_pos_rows] indices: the rows of every relative position, then a shift;
+        // [seq, seq(, batch)]: a gather
         const bool shift = c2p_idx->ne[1] == 1;
         ggml_tensor* key_rows = shift ? ggml_get_rows(cctx, rel_slice, c2p_idx) : rel_slice;
         ggml_tensor* pos_key = nullptr;
