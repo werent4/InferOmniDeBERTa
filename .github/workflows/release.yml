@@ -113,7 +113,7 @@ jobs:
                       cuda_cccl/windows-x86_64/cuda_cccl-windows-x86_64-12.9.27 \
                       libcublas/windows-x86_64/libcublas-windows-x86_64-12.9.1.4; do
             curl -sSfLo part.zip "$base/$part-archive.zip"
-            unzip -q part.zip -d parts
+            7z x -bd -y -oparts part.zip > /dev/null
             rm part.zip
           done
           mkdir -p /c/cuda
