@@ -1,0 +1,47 @@
+name: Index
+
+# the pip index of the CUDA wheels on GitHub Pages:
+#   pip install "inferomnideberta[cu12]" --extra-index-url https://werent4.github.io/InferOmniDeBERTa/whl/cu12
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}whl/cu12/inferomnideberta/
+    steps:
+      - name: Make the index
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p site/whl/cu12/inferomnideberta
+          echo '<!DOCTYPE html><a href="inferomnideberta/">inferomnideberta</a>' > site/whl/cu12/index.html
+          {
+            echo '<!DOCTYPE html>'
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '
+              .[] | select(.draft | not) | .assets[] | select(.name | endswith(".whl") and contains("+cu12"))
+              | (if .digest then "#" + (.digest | sub(":"; "=")) else "" end) as $hash
+              | "<a href=\"\(.browser_download_url)\($hash)\">\(.name)</a><br>"'
+          } > site/whl/cu12/inferomnideberta/index.html
+          cat site/whl/cu12/inferomnideberta/index.html
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v5

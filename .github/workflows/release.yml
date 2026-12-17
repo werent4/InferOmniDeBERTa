@@ -178,7 +178,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [source, wheels, sdist]
+    needs: [source, wheels, wheels-cuda, sdist]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -187,14 +187,22 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: source
-          path: source
+          path: assets
+
+      # index.yml links them once the release is published
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: cuda-wheels-*
+          path: assets
+          merge-multiple: true
 
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" source/* --draft --title "$GITHUB_REF_NAME" --generate-notes
+          ls -l assets
+          gh release create "$GITHUB_REF_NAME" assets/* --draft --title "$GITHUB_REF_NAME" --generate-notes
 
   pypi:
     needs: [source, wheels, sdist]
