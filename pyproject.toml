@@ -35,6 +35,8 @@ Issues = "https://github.com/werent4/InferOmniDeBERTa/issues"
 [project.optional-dependencies]
 # images and audio of more formats than load_image and load_wav
 av = ["pillow", "soundfile"]
+# CUDA 12 for the CUDA wheels of our index
+cu12 = ["nvidia-cublas-cu12", "nvidia-cuda-runtime-cu12"]
 
 # for working in the repo, not in the package: pip install --group <name> (pip 25.1+)
 [dependency-groups]
