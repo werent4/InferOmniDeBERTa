@@ -147,6 +147,9 @@ jobs:
           CIBW_REPAIR_WHEEL_COMMAND_LINUX: >-
             auditwheel repair -w {dest_dir} {wheel}
             --exclude libcuda.so.1 --exclude libcudart.so.12 --exclude libcublas.so.12 --exclude libcublasLt.so.12
+          CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: >-
+            delvewheel repair -v -w {dest_dir} {wheel}
+            --exclude nvcuda.dll --exclude cudart64_12.dll --exclude cublas64_12.dll --exclude cublasLt64_12.dll
           CIBW_ENVIRONMENT_WINDOWS: >-
             OMNI_CUDA=12
             SKBUILD_CMAKE_DEFINE="GGML_NATIVE=OFF"
