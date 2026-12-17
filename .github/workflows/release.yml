@@ -46,55 +46,84 @@ jobs:
           path: ${{ env.NAME }}.tar.gz*
           if-no-files-found: error
 
-  # wheels:
-  #   strategy:
-  #     fail-fast: false
-  #     matrix:
-  #       os: [ubuntu-latest, windows-latest, macos-latest]
-  #   runs-on: ${{ matrix.os }}
-  #   defaults:
-  #     run:
-  #       shell: bash
-  #   steps:
-  #     - uses: actions/checkout@v5
-  #       with:
-  #         submodules: recursive
-
-  #     - name: Build the wheels
-  #       uses: pypa/cibuildwheel@v4.4.0
-  #       with:
-  #         output-dir: dist
-
-  #     # before the tests: to look at a wheel that fails them
-  #     - uses: actions/upload-artifact@v7
-  #       with:
-  #         name: pypi-wheels-${{ matrix.os }}
-  #         path: dist/*.whl
-  #         if-no-files-found: error
-
-  #     - uses: actions/setup-python@v6
-  #       with:
-  #         python-version: "3.12"
-
-  #     - name: Cache the model
-  #       uses: actions/cache@v5
-  #       with:
-  #         path: ~/.cache/huggingface/hub
-  #         key: hf-${{ hashFiles('tests/golden/*.json') }}
-
-  #     - name: Test the cp312 wheel
-  #       run: |
-  #         python -m pip install --upgrade pip
-  #         pip install dist/*cp312*.whl
-  #         pip install --group test
-  #         pytest -q
-
-  wheels-cuda:
-    runs-on: ubuntu-latest
+  wheels:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v5
         with:
           submodules: recursive
+
+      - name: Build the wheels
+        uses: pypa/cibuildwheel@v4.4.0
+        with:
+          output-dir: dist
+
+      # before the tests: to look at a wheel that fails them
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pypi-wheels-${{ matrix.os }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Cache the model
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/huggingface/hub
+          key: hf-${{ hashFiles('tests/golden/*.json') }}
+
+      - name: Test the cp312 wheel
+        run: |
+          python -m pip install --upgrade pip
+          pip install dist/*cp312*.whl
+          pip install --group test
+          pytest -q
+
+  wheels-cuda:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      # on Linux in before-all, inside the manylinux container
+      - name: Install CUDA
+        if: runner.os == 'Windows'
+        run: |
+          base=https://developer.download.nvidia.com/compute/cuda/redist
+          for part in cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-12.9.79 \
+                      cuda_nvcc/windows-x86_64/cuda_nvcc-windows-x86_64-12.9.86 \
+                      cuda_cccl/windows-x86_64/cuda_cccl-windows-x86_64-12.9.27 \
+                      libcublas/windows-x86_64/libcublas-windows-x86_64-12.9.1.4; do
+            curl -sSfLo part.zip "$base/$part-archive.zip"
+            unzip -q part.zip -d parts
+            rm part.zip
+          done
+          mkdir -p /c/cuda
+          cp -r parts/*/* /c/cuda/
+          echo 'CUDA_PATH=C:\cuda' >> "$GITHUB_ENV"
+          echo 'C:\cuda\bin' >> "$GITHUB_PATH"
+
+      # Ninja instead of Visual Studio: the CUDA integration of Visual Studio is not installed
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
 
       - name: Build the wheels
         uses: pypa/cibuildwheel@v4.4.0
@@ -113,6 +142,10 @@ jobs:
           CIBW_REPAIR_WHEEL_COMMAND_LINUX: >-
             auditwheel repair -w {dest_dir} {wheel}
             --exclude libcuda.so.1 --exclude libcudart.so.12 --exclude libcublas.so.12 --exclude libcublasLt.so.12
+          CIBW_ENVIRONMENT_WINDOWS: >-
+            OMNI_CUDA=12
+            SKBUILD_CMAKE_DEFINE="GGML_NATIVE=OFF"
+            CMAKE_GENERATOR=Ninja
           CIBW_TEST_SKIP: "*"
         with:
           output-dir: dist
@@ -121,64 +154,64 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: cuda-wheels-linux
+          name: cuda-wheels-${{ matrix.os }}
           path: dist/*.whl
           if-no-files-found: error
 
-  # sdist:
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v5
-  #       with:
-  #         submodules: recursive
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
 
-  #     - name: Build the sdist
-  #       run: |
-  #         pipx run build --outdir dist
-  #         pipx run twine check --strict dist/*
-  #         ls -l dist
+      - name: Build the sdist
+        run: |
+          pipx run build --outdir dist
+          pipx run twine check --strict dist/*
+          ls -l dist
 
-  #     - uses: actions/upload-artifact@v7
-  #       with:
-  #         name: pypi-sdist
-  #         path: dist/*.tar.gz
-  #         if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pypi-sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
 
-  # release:
-  #   needs: [source, wheels, sdist]
-  #   if: github.event_name == 'push' && github.ref_type == 'tag'
-  #   runs-on: ubuntu-latest
-  #   permissions:
-  #     contents: write
-  #   steps:
-  #     - uses: actions/download-artifact@v8
-  #       with:
-  #         name: source
-  #         path: source
+  release:
+    needs: [source, wheels, sdist]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: source
+          path: source
 
-  #     - name: Draft release
-  #       env:
-  #         GH_TOKEN: ${{ github.token }}
-  #         GH_REPO: ${{ github.repository }}
-  #       run: |
-  #         gh release create "$GITHUB_REF_NAME" source/* --draft --title "$GITHUB_REF_NAME" --generate-notes
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" source/* --draft --title "$GITHUB_REF_NAME" --generate-notes
 
-  # pypi:
-  #   needs: [source, wheels, sdist]
-  #   if: github.event_name == 'push' && github.ref_type == 'tag'
-  #   runs-on: ubuntu-latest
-  #   environment:
-  #     name: pypi
-  #     url: https://pypi.org/project/inferomnideberta/
-  #   permissions:
-  #     id-token: write
-  #   steps:
-  #     - uses: actions/download-artifact@v8
-  #       with:
-  #         pattern: pypi-*
-  #         path: dist
-  #         merge-multiple: true
+  pypi:
+    needs: [source, wheels, sdist]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/inferomnideberta/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pypi-*
+          path: dist
+          merge-multiple: true
 
-  #     - run: ls -l dist
+      - run: ls -l dist
 
-  #     - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@release/v1
