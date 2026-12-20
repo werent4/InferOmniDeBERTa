@@ -149,7 +149,7 @@ Model Model::load(const std::string& path, const Options& options) {
     // the tensors of the modalities to load; the segmentation head works on images
     std::vector<std::string> skip = Encoder::skippedTensors(modalities);
     if (!has_images) skip.push_back("segment_");
-    weights->createTensors(skip);
+    weights->createTensors(skip, Encoder::gatheredTensors());
     const std::map<std::string, ggml_tensor*>& tensors = weights->tensors();
 
     deberta_hparams hparams = {};

@@ -30,6 +30,8 @@ public:
     // as HF _keys_to_ignore_on_load_unexpected: the tensors of the stems and experts of the modalities the model is
     // not built for (Weights::createTensors skip)
     static std::vector<std::string> skippedTensors(const std::vector<Modality>& modalities);
+    // the embeddings the graph reads by ggml_get_rows, not as the weights of mul_mat (Weights::createTensors gathered)
+    static std::vector<std::string> gatheredTensors();
 
     // modality ids, token mask, expert routing, media placeholder rows and 2-D indices of the batch
     // (host side, uploaded in setInputs)

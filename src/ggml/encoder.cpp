@@ -69,6 +69,10 @@ std::vector<std::string> Encoder::skippedTensors(const std::vector<Modality>& mo
     return skip;
 }
 
+std::vector<std::string> Encoder::gatheredTensors() {
+    return { "embeddings.word_embeddings.weight", "embeddings.modality_embeddings.weight" };
+}
+
 void Encoder::precomputeIndices(int seq_len) {
     if (m_cached_seq == seq_len) return;
 
