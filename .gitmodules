@@ -1,6 +1,6 @@
 [submodule "thirdparty/ggml"]
 	path = thirdparty/ggml
-	url = https://github.com/ggml-org/ggml.git
+	url = https://github.com/werent4/ggml.git
 [submodule "thirdparty/tokenizers-cpp"]
 	path = thirdparty/tokenizers-cpp
 	url = https://github.com/mlc-ai/tokenizers-cpp.git

@@ -242,7 +242,7 @@ ggml_tensor* omni_deberta_build_graph_in_ctx(
     ggml_tensor* c2p_idx = nullptr;
     ggml_tensor* c2p_idx_2d = nullptr;
     if (deberta_use_c2p(hparams)) {
-        c2p_idx = ggml_new_tensor_1d(ctx, GGML_TYPE_I32, 2 * seq_len - 1);
+        c2p_idx = ggml_new_tensor_1d(ctx, GGML_TYPE_I32, deberta_rel_pos_rows(seq_len));
         ggml_set_name(c2p_idx, "omni_c2p_idx");
         ggml_set_input(c2p_idx);
 
@@ -255,7 +255,7 @@ ggml_tensor* omni_deberta_build_graph_in_ctx(
 
     ggml_tensor* p2c_idx = nullptr;
     if (deberta_use_p2c(hparams)) {
-        p2c_idx = ggml_new_tensor_1d(ctx, GGML_TYPE_I32, 2 * seq_len - 1);
+        p2c_idx = ggml_new_tensor_1d(ctx, GGML_TYPE_I32, deberta_rel_pos_rows(seq_len));
         ggml_set_name(p2c_idx, "omni_p2c_idx");
         ggml_set_input(p2c_idx);
     }
