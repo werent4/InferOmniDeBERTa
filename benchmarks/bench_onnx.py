@@ -22,7 +22,12 @@ so imports do not count), and the Pss the loaded model keeps (after the runs, mi
 `--no-arena` turns the CPU memory arena of ONNX Runtime off.
 With ONNX Runtime the preprocessing runs on one torch thread, as InferOmniDeBERTa's does.
 `--batch N` embeds N copies of the input in one call (ms, forward_ms: of the whole batch); `table --batch N` takes the
-runs of that batch size. `--dump file.npy` saves the embedding; `compare` prints the cosine of such files with a reference.
+runs of that batch size. `--dump file.npy` saves the embedding; `compare` prints the cosine of such files with a reference;
+`accuracy <dir>` makes the tables of 1 - cosine against HF fp32 on the CPU from the dumps of a directory named
+`<device>.<engine>.<variant>.<input>.npy` (`cpu.omnideberta.q8_0.text_64.txt.npy`).
+`--variant int8-acc4`: the `_int8` graph (MatMulNBits, 8-bit weights by blocks of 32) with `accuracy_level` = 4, so
+that ONNX Runtime quantizes the activations to int8 by the same blocks, as ggml's q8_0; written once next to the graph,
+`<graph>_model_int8_acc4.onnx`, before any measurement.
 """
 import argparse
 import json
@@ -51,16 +56,23 @@ POOL = (
     "started. Engineers presented maps, cost estimates and travel time simulations, showing that a trip from the "
     "northern suburbs to the central station could become twenty minutes shorter during rush hour. "
 )
+ONNX_VARIANTS = ["fp32", "fp16", "int8", "int8-acc4", "quantized"]
 ROWS = [("omnideberta", "fp32"), ("omnideberta", "fp16"), ("omnideberta", "q8_0")] + \
-       [("onnxruntime", v + arena) for v in ("fp32", "fp16", "int8", "quantized") for arena in ("", "-noarena")] + \
+       [("onnxruntime", v + arena) for v in ONNX_VARIANTS for arena in ("", "-noarena")] + \
        [("hf-pytorch", "fp32")]
 ROW_NAMES = {"omnideberta": "**InferOmniDeBERTa**", "onnxruntime": "ONNX Runtime", "hf-pytorch": "HF transformers"}
-VARIANT_NAMES = {"int8": "int8 weight-only", "quantized": "int8 W8A8 SmoothQuant"}
-VARIANT_NAMES.update({f"{v}-noarena": f"{VARIANT_NAMES.get(v, v)}, no CPU arena" for v in ("fp32", "fp16", "int8", "quantized")})
-# the rows of the tables without --all: the weights of InferOmniDeBERTa (fp32, fp16, q8_0) and their ONNX counterparts,
-# q8_0 against the W8A8 graph (ggml multiplies the q8_0 weights by q8_0 activations on the CPU)
-MAIN_ROWS = [("omnideberta", "fp32"), ("omnideberta", "fp16"), ("omnideberta", "q8_0"),
-             ("onnxruntime", "fp32"), ("onnxruntime", "fp16"), ("onnxruntime", "quantized"), ("hf-pytorch", "fp32")]
+VARIANT_NAMES = {"int8": "int8 weight-only", "int8-acc4": "int8 W8A8, accuracy_level 4",
+                 "quantized": "int8 W8A8 SmoothQuant"}
+VARIANT_NAMES.update({f"{v}-noarena": f"{VARIANT_NAMES.get(v, v)}, no CPU arena" for v in ONNX_VARIANTS})
+# the rows of the tables without --all: the weights of InferOmniDeBERTa (fp32, fp16, q8_0), every ONNX graph of the
+# checkpoint (q8_0 against the three int8 ones: ggml multiplies the q8_0 weights by q8_0 activations on the CPU) and
+# HF transformers
+MAIN_ROWS = [("omnideberta", "fp32"), ("omnideberta", "fp16"), ("omnideberta", "q8_0")] + \
+            [("onnxruntime", v) for v in ONNX_VARIANTS] + [("hf-pytorch", "fp32")]
+COLUMNS = [(f"text_{n}.txt", str(n)) for n in TEXT_TOKENS] + [("image.png", "Image")] + \
+          [(f"speech_{s}s.wav", f"Speech {s} s") for s in SPEECH_SECONDS]
+# 1 - cosine below this is the rounding of float32: `accuracy` prints it as such
+ACCURACY_FLOOR = 1e-8
 
 
 def memory_mb(field, path="/proc/self/status"):
@@ -182,6 +194,100 @@ def bench(args, engine, variant, load):
                       "load_peak_mb": round(load_peak), "run_peak_mb": round(run_peak), "steady_mb": round(steady)}))
 
 
+def varint(b, i):
+    # a protobuf varint at b[i]: (value, end)
+    value = shift = 0
+    while True:
+        c = b[i]
+        i += 1
+        value |= (c & 0x7F) << shift
+        if c < 0x80:
+            return value, i
+        shift += 7
+
+
+def enc_varint(value):
+    out = bytearray()
+    while True:
+        c = value & 0x7F
+        value >>= 7
+        if not value:
+            out.append(c)
+            return bytes(out)
+        out.append(c | 0x80)
+
+
+def proto_fields(b, start, end):
+    # the fields of a protobuf message in b[start:end]: (field, wire type, start of the key, start of the value, end)
+    i = start
+    while i < end:
+        key_start = i
+        key, i = varint(b, i)
+        field, wire = key >> 3, key & 7
+        if wire == 0:
+            _, j = varint(b, i)
+        elif wire == 2:
+            n, i = varint(b, i)
+            j = i + n
+        elif wire == 1:
+            j = i + 8
+        elif wire == 5:
+            j = i + 4
+        else:
+            raise ValueError(f"protobuf wire type {wire}")
+        yield field, wire, key_start, i, j
+        i = j
+
+
+def proto_bytes(field, payload):
+    return enc_varint(field << 3 | 2) + enc_varint(len(payload)) + payload
+
+
+def add_accuracy_level(src, dst, level):
+    # a copy of the ONNX model src with the attribute accuracy_level = level on every com.microsoft MatMulNBits node
+    # that has none (the lowest precision of its activations; 4: int8, by the blocks of the weights), everything else
+    # byte for byte; raw protobuf: ModelProto.graph (7) -> GraphProto.node (1) -> NodeProto op_type (4), domain (7),
+    # attribute (5) -> AttributeProto name (1), i (3), type (20, INT = 2)
+    import mmap
+
+    attribute = proto_bytes(1, b"accuracy_level") + enc_varint(3 << 3) + enc_varint(level) + enc_varint(20 << 3) + enc_varint(2)
+    attribute = proto_bytes(5, attribute)
+    with open(src, "rb") as f:
+        b = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+    changed = 0
+    with open(dst + ".tmp", "wb") as out:
+        for field, wire, key_start, start, end in proto_fields(b, 0, len(b)):
+            if field != 7 or wire != 2:
+                out.write(b[key_start:end])
+                continue
+            graph = []
+            for g_field, _, g_key_start, g_start, g_end in proto_fields(b, start, end):
+                if g_field != 1:
+                    graph.append(b[g_key_start:g_end])
+                    continue
+                op = domain = ""
+                has_level = False
+                for n_field, _, _, n_start, n_end in proto_fields(b, g_start, g_end):
+                    if n_field == 4:
+                        op = b[n_start:n_end].decode()
+                    elif n_field == 7:
+                        domain = b[n_start:n_end].decode()
+                    elif n_field == 5:
+                        has_level |= any(a_field == 1 and b[a_start:a_end] == b"accuracy_level"
+                                         for a_field, _, _, a_start, a_end in proto_fields(b, n_start, n_end))
+                if op == "MatMulNBits" and domain == "com.microsoft" and not has_level:
+                    graph.append(proto_bytes(1, b[g_start:g_end] + attribute))
+                    changed += 1
+                else:
+                    graph.append(b[g_key_start:g_end])
+            out.write(proto_bytes(7, b"".join(graph)))
+    b.close()
+    if not changed:
+        os.remove(dst + ".tmp")
+        raise SystemExit(f"{src} has no MatMulNBits node without accuracy_level")
+    os.replace(dst + ".tmp", dst)
+
+
 def run_onnx(args):
     import onnxruntime as ort
     import torch
@@ -190,6 +296,13 @@ def run_onnx(args):
     # with more, it competes with the spinning intra-op threads of ONNX Runtime for the same cores
     torch.set_num_threads(1)
 
+    # int8-acc4: the int8 graph with accuracy_level = 4, written once next to it, before any measurement
+    graph = {"text": "text", "image": "vision", "audio": "audio"}[modality_of(args.input)]
+    suffix = {"fp32": "", "int8-acc4": "_int8_acc4"}.get(args.variant, f"_{args.variant}")
+    path = os.path.join(args.model, "onnx", f"{graph}_model{suffix}.onnx")
+    if args.variant == "int8-acc4" and not os.path.exists(path):
+        add_accuracy_level(os.path.join(args.model, "onnx", f"{graph}_model_int8.onnx"), path, 4)
+
     def load(processor, modality):
         options = ort.SessionOptions()
         if args.threads:
@@ -197,9 +310,7 @@ def run_onnx(args):
         options.inter_op_num_threads = 1
         options.enable_cpu_mem_arena = not args.no_arena
         providers = ["CUDAExecutionProvider", "CPUExecutionProvider"] if args.device == "cuda" else ["CPUExecutionProvider"]
-        graph = {"text": "text", "image": "vision", "audio": "audio"}[modality]
-        suffix = "" if args.variant == "fp32" else f"_{args.variant}"
-        session = ort.InferenceSession(os.path.join(args.model, "onnx", f"{graph}_model{suffix}.onnx"), options, providers=providers)
+        session = ort.InferenceSession(path, options, providers=providers)
         if args.device == "cuda" and "CUDAExecutionProvider" not in session.get_providers():
             raise SystemExit("ONNX Runtime has no CUDA provider (pip install onnxruntime-gpu)")
         dtypes = {"tensor(int64)": np.int64, "tensor(int32)": np.int32, "tensor(float)": np.float32,
@@ -306,22 +417,20 @@ def run_table(args):
         merged["rounds"] = len(rounds)
         results[key] = merged
     rows = ROWS if args.all else MAIN_ROWS
-    columns = [(f"text_{n}.txt", str(n)) for n in TEXT_TOKENS] + [("image.png", "Image")] + \
-              [(f"speech_{s}s.wav", f"Speech {s} s") for s in SPEECH_SECONDS]
 
     def table(title, key, fmt):
         print(f"{title}\n")
-        print("| Engine | Weights | " + " | ".join(label for _, label in columns) + " |")
-        print("|---|---|" + "---|" * len(columns))
+        print("| Engine | Weights | " + " | ".join(label for _, label in COLUMNS) + " |")
+        print("|---|---|" + "---|" * len(COLUMNS))
         best = {}
-        for name, _ in columns:
+        for name, _ in COLUMNS:
             values = [results[(e, v, name)][key] for e, v in rows if key in results.get((e, v, name), {})]
             best[name] = min(values) if values else None
         for engine, variant in rows:
-            if not any((engine, variant, name) in results for name, _ in columns):
+            if not any((engine, variant, name) in results for name, _ in COLUMNS):
                 continue  # a configuration this device did not run
             cells = []
-            for name, _ in columns:
+            for name, _ in COLUMNS:
                 r = results.get((engine, variant, name))
                 cell = "—" if r is None or key not in r else fmt.format(r[key])
                 cells.append(f"**{cell}**" if cell != "—" and r[key] == best[name] else cell)
@@ -340,6 +449,46 @@ def run_table(args):
         table(f"GPU memory of the process ({args.device}, MiB, CUDA context included)", "vram_mb", "{:.0f}")
 
 
+def run_accuracy(args):
+    # the embeddings of a directory, <device>.<engine>.<variant>.<input>.npy (--dump of the runs), against those of HF
+    # transformers fp32 on the CPU: 1 - cosine, one table per device
+    dumps = {}
+    for file in os.listdir(args.dir):
+        parts = file[:-len(".npy")].split(".", 3) if file.endswith(".npy") else []
+        if len(parts) == 4:
+            device, engine, variant, name = parts
+            dumps[(device, engine, variant, name)] = np.load(os.path.join(args.dir, file)).astype(np.float64).reshape(-1)
+    rows = ROWS if args.all else MAIN_ROWS
+    for device in ("cpu", "cuda"):
+        if not any(key[0] == device for key in dumps):
+            continue
+        print(f"1 - cosine against HF transformers fp32 on the CPU ({device})\n")
+        print("| Engine | Weights | " + " | ".join(label for _, label in COLUMNS) + " |")
+        print("|---|---|" + "---|" * len(COLUMNS))
+        # the rows this device ran, the reference itself left out
+        device_rows = [(e, v) for e, v in rows if (device, e, v) != ("cpu", "hf-pytorch", "fp32")
+                       and any((device, e, v, name) in dumps for name, _ in COLUMNS)]
+        distances = {}
+        for engine, variant in device_rows:
+            for name, _ in COLUMNS:
+                got, reference = dumps.get((device, engine, variant, name)), dumps.get(("cpu", "hf-pytorch", "fp32", name))
+                if got is not None and reference is not None:
+                    # float rounding gives -2e-16 for equal embeddings; NaN stays NaN
+                    cosine = got @ reference / (np.linalg.norm(got) * np.linalg.norm(reference))
+                    distances[(engine, variant, name)] = abs(1.0 - cosine)
+        # below 1e-8 is the rounding of float32: all of it ties at 1e-8; NaN is a broken output, never the best
+        best = {name: min((max(d, ACCURACY_FLOOR) for (_, _, n), d in distances.items() if n == name and not np.isnan(d)),
+                          default=None) for name, _ in COLUMNS}
+        for engine, variant in device_rows:
+            cells = []
+            for name, _ in COLUMNS:
+                d = distances.get((engine, variant, name))
+                cell = "—" if d is None else "NaN" if np.isnan(d) else "< 1e-8" if d < ACCURACY_FLOOR else f"{d:.1e}"
+                cells.append(f"**{cell}**" if d is not None and max(d, ACCURACY_FLOOR) == best[name] else cell)
+            print(f"| {ROW_NAMES[engine]} | {VARIANT_NAMES.get(variant, variant)} | " + " | ".join(cells) + " |")
+        print()
+
+
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 commands = parser.add_subparsers(dest="command", required=True)
 inputs_parser = commands.add_parser("inputs")
@@ -355,7 +504,8 @@ for name in ("onnx", "hf"):
     command.add_argument("--batch", type=int, default=1, help="copies of the input in one call")
     command.add_argument("--dump", default="", help="save the embedding to this .npy")
     if name == "onnx":
-        command.add_argument("--variant", choices=["fp32", "fp16", "int8", "quantized"], default="fp32")
+        command.add_argument("--variant", choices=ONNX_VARIANTS, default="fp32",
+                             help="int8-acc4: the int8 graph with accuracy_level = 4, written next to it on first use")
         command.add_argument("--no-arena", action="store_true", help="enable_cpu_mem_arena = False")
 compare_parser = commands.add_parser("compare")
 compare_parser.add_argument("--reference", required=True, help="the reference embedding (.npy)")
@@ -363,13 +513,15 @@ compare_parser.add_argument("runs", nargs="+", help="embeddings to compare (.npy
 table_parser = commands.add_parser("table")
 table_parser.add_argument("--device", default="cpu", help="the runs of this device")
 table_parser.add_argument("--batch", type=int, default=1, help="the runs of this batch size")
-table_parser.add_argument("--all", action="store_true",
-                          help="every variant: also the int8 weight-only graphs and the runs without the CPU arena")
+table_parser.add_argument("--all", action="store_true", help="every variant: also the runs without the CPU arena")
 table_parser.add_argument("--exclude", nargs="*", default=[], help="engines to leave out (omnideberta, onnxruntime, hf-pytorch)")
 table_parser.add_argument("files", nargs="+", help="files with the JSON lines of the runs")
+accuracy_parser = commands.add_parser("accuracy", help="1 - cosine of the dumped embeddings against HF fp32 on the CPU")
+accuracy_parser.add_argument("--all", action="store_true", help="every variant: also the runs without the CPU arena")
+accuracy_parser.add_argument("dir", help="the embeddings, <device>.<engine>.<variant>.<input>.npy")
 gpu_parser = commands.add_parser("gpu-memory", help="run a command and add the peak GPU memory of its process")
 gpu_parser.add_argument("command_line", nargs=argparse.REMAINDER, help="-- <command> [args]")
 args = parser.parse_args()
 
 {"inputs": make_inputs, "onnx": run_onnx, "hf": run_hf, "compare": run_compare, "table": run_table,
- "gpu-memory": run_gpu_memory}[args.command](args)
+ "accuracy": run_accuracy, "gpu-memory": run_gpu_memory}[args.command](args)
