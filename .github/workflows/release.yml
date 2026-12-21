@@ -112,7 +112,8 @@ jobs:
           for part in cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-12.9.79 \
                       cuda_nvcc/windows-x86_64/cuda_nvcc-windows-x86_64-12.9.86 \
                       cuda_cccl/windows-x86_64/cuda_cccl-windows-x86_64-12.9.27 \
-                      libcublas/windows-x86_64/libcublas-windows-x86_64-12.9.1.4; do
+                      libcublas/windows-x86_64/libcublas-windows-x86_64-12.9.1.4 \
+                      cuda_nvml_dev/windows-x86_64/cuda_nvml_dev-windows-x86_64-12.9.79; do
             curl -sSfLo part.zip "$base/$part-archive.zip"
             7z x -bd -y -oparts part.zip > /dev/null
             rm part.zip
@@ -139,7 +140,7 @@ jobs:
             curl -sSfo /etc/yum.repos.d/cuda-rhel8.repo
             https://developer.download.nvidia.com/compute/cuda/repos/rhel8/x86_64/cuda-rhel8.repo &&
             dnf install -y cuda-nvcc-12-9 cuda-cudart-devel-12-9 libcublas-devel-12-9 cuda-cccl-12-9
-            cuda-driver-devel-12-9
+            cuda-driver-devel-12-9 cuda-nvml-devel-12-9
           CIBW_ENVIRONMENT_LINUX: >-
             OMNI_CUDA=12
             SKBUILD_CMAKE_DEFINE="GGML_NATIVE=OFF"
