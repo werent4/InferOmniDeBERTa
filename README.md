@@ -111,6 +111,21 @@ add_subdirectory(InferOmniDeBERTa)
 target_link_libraries(app PRIVATE omnideberta)
 ```
 
+Or without a copy of the sources, from the archive of a release (the "Source code" archives of GitHub have no
+submodules and do not build); `<version>` is the release you want, its SHA-256 is in the `.sha256` next to the archive:
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(omnideberta
+    URL https://github.com/werent4/InferOmniDeBERTa/releases/download/v<version>/inferomnideberta-<version>.tar.gz
+    URL_HASH SHA256=<the hash of inferomnideberta-<version>.tar.gz.sha256>
+)
+FetchContent_MakeAvailable(omnideberta)
+target_link_libraries(app PRIVATE omnideberta)
+```
+
+Rust is needed here too (see [Build](#build)).
+
 In any other project, the shared library and the header are all it takes (only the API is exported, so it does not
 clash with another ggml of the program):
 
@@ -177,31 +192,36 @@ pytest
 ## Benchmarks
 
 The embedding of one input with OmniDeBERTa-100M-A30M-Embedder against ONNX Runtime 1.32 with the `onnx/` graphs of
-the checkpoint, on a laptop (Intel Core i5-13420H, NVIDIA GeForce RTX 4050 Laptop). Milliseconds per input for the whole
-call (preprocessing included) and MiB, lower is better. All the inputs, the forward pass alone, the other weights and
-the method, and how to run it: [benchmarks/](benchmarks/README.md).
+the checkpoint and against HF transformers with the checkpoint itself, on a laptop (Intel Core i5-13420H, NVIDIA GeForce
+RTX 4050 Laptop). Milliseconds per input for the whole call (preprocessing included) and MiB, lower is better. All the
+inputs and the method, and how to run it: [benchmarks/](benchmarks/README.md).
 
 **GPU**
 
-| Engine | Weights | GPU memory, text 1024 | Text 128 | Text 1024 | Image | Speech 10 s |
+| Engine | Weights | Peak RAM on the host, text 1024 | Text 128 | Text 1024 | Image | Speech 10 s |
 |---|---|---|---|---|---|---|
-| **InferOmniDeBERTa** | fp32 | 506 | 2.7 | 26.7 | 10.5 | 9.0 |
-| **InferOmniDeBERTa** | fp16 | 396 | **2.1** | **22.8** | 9.5 | **7.7** |
-| **InferOmniDeBERTa** | q8_0 | **342** | 2.2 | 22.9 | **9.3** | **7.7** |
-| ONNX Runtime | fp32 | 1130 | 3.2 | 41.1 | 10.5 | 10.2 |
-| ONNX Runtime | fp16 | 1136 | 3.3 | 30.1 | 9.8 | 9.0 |
-| ONNX Runtime | int8 W8A8 SmoothQuant | 1130 | 12.8 | 100.8 | 29.2 | 42.0 |
+| **InferOmniDeBERTa** | fp32 | 365 | 2.5 | 26.1 | 11.0 | 8.8 |
+| **InferOmniDeBERTa** | fp16 | 437 | **2.0** | **22.2** | 9.7 | **7.8** |
+| **InferOmniDeBERTa** | q8_0 | **351** | **2.0** | 22.5 | **9.6** | 7.9 |
+| ONNX Runtime | fp32 | 710 | 3.2 | 41.1 | 10.2 | 10.1 |
+| ONNX Runtime | fp16 | 797 | 3.2 | 30.0 | 9.6 | 8.7 |
+| ONNX Runtime | int8 weight-only | 664 | 3.4 | 41.7 | 10.7 | 10.5 |
+| ONNX Runtime | int8 W8A8 SmoothQuant | 758 | 12.8 | 100.3 | 28.8 | 41.7 |
+| HF transformers | fp32 | 1067 | 4.5 | 23.0 | 11.6 | 11.1 |
 
 **CPU** (8 threads)
 
 | Engine | Weights | Peak RAM, text 1024 | Text 128 | Text 1024 | Image | Speech 10 s |
 |---|---|---|---|---|---|---|
-| **InferOmniDeBERTa** | fp32 | 526 | 29.8 | 419.5 | 72.7 | 78.3 |
-| **InferOmniDeBERTa** | fp16 | 408 | 33.4 | 483.9 | 88.3 | 85.9 |
-| **InferOmniDeBERTa** | q8_0 | **355** | 31.8 | 484.8 | 89.0 | 85.8 |
-| ONNX Runtime | fp32 | 1290 | 20.6 | 311.5 | 59.4 | 63.9 |
-| ONNX Runtime | fp16 | 1283 | 37.8 | 419.5 | 80.3 | 86.0 |
-| ONNX Runtime | int8 W8A8 SmoothQuant | 1127 | **11.9** | **239.4** | **42.5** | **60.5** |
+| **InferOmniDeBERTa** | fp32 | 538 | 29.6 | 363.6 | 70.5 | 74.5 |
+| **InferOmniDeBERTa** | fp16 | 420 | 33.0 | 398.1 | 79.6 | 82.7 |
+| **InferOmniDeBERTa** | q8_0 | **368** | 19.6 | 295.4 | 50.7 | **56.0** |
+| ONNX Runtime | fp32 | 1291 | 20.4 | 304.0 | 59.0 | 63.1 |
+| ONNX Runtime | fp16 | 1304 | 37.6 | 411.1 | 79.6 | 85.0 |
+| ONNX Runtime | int8 weight-only | 1121 | 30.6 | 322.9 | 70.2 | 74.7 |
+| ONNX Runtime | int8 W8A8, accuracy_level 4 | 1160 | 19.7 | 296.5 | 58.2 | 62.5 |
+| ONNX Runtime | int8 W8A8 SmoothQuant | 1138 | **12.0** | **233.0** | **41.8** | 59.3 |
+| HF transformers | fp32 | 786 | 37.5 | 258.4 | 65.0 | 68.2 |
 
 ## Citation
 
