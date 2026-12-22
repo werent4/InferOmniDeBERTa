@@ -42,7 +42,7 @@ from PIL import Image
 
 TEXT_TOKENS = [64, 128, 256, 512, 1024]
 SPEECH_SECONDS = [6, 10, 30]
-ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "examples", "assets")
+ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
 POOL = (
     "The city council met on Tuesday evening to discuss the new transportation plan, which would add three bus "
     "lines, extend the tram network to the northern districts and build more than forty kilometers of protected "

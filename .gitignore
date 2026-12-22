@@ -1,7 +1,7 @@
 build*/
 kg/
 OmniDeBERTa-*/
-examples/assets/outputs/
+assets/outputs/
 Testing/
 __pycache__/
 *.log

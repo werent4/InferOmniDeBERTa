@@ -8,7 +8,7 @@ tests compare against them pinned by its Hugging Face revision and SHA-256.
 Without --revision it takes the current commit of the repo's main branch. The output, by default
 tests/golden/<model name>.json, holds the repo, the revision, the GGUF file, its SHA-256 and omnideberta.format_version,
 the inputs (a sample is a list of parts: a text, {"image": <file>} or {"audio": <file>}, the files from
-examples/assets) and the embedding of every input.
+assets/) and the embedding of every input.
 """
 import argparse
 import hashlib
@@ -24,7 +24,7 @@ from PIL import Image
 from transformers import AutoModel, AutoProcessor
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-ASSETS = os.path.join(ROOT, "examples", "assets")
+ASSETS = os.path.join(ROOT, "assets")
 INPUTS = {
     "text": ["two cats on a blanket"],
     "image": [{"image": "cats.png"}],

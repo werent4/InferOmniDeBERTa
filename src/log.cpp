@@ -11,7 +11,8 @@ namespace {
 
 LogCallback g_callback; // empty: stderr
 
-// the messages of ggml to the callback; GGML_LOG_LEVEL_CONT continues the line of the message before
+// the messages of ggml to the callback, or to stderr without the debug ones;
+// GGML_LOG_LEVEL_CONT continues the line of the message before
 void ggmlLog(ggml_log_level level, const char* text, void* /*user_data*/) {
     static LogLevel last = LogLevel::INFO;
     switch (level) {
@@ -22,14 +23,18 @@ void ggmlLog(ggml_log_level level, const char* text, void* /*user_data*/) {
         default: break; // NONE, CONT: the level of the message before
     }
     if (g_callback) g_callback(last, text);
+    else if (last != LogLevel::DEBUG) fputs(text, stderr);
 }
 
 } // namespace
 
+void initLog() {
+    ggml_log_set(ggmlLog, nullptr);
+}
+
 void setLogCallback(LogCallback callback) {
     g_callback = std::move(callback);
-    // without a callback ggml goes back to its own logger (stderr)
-    ggml_log_set(g_callback ? ggmlLog : nullptr, nullptr);
+    initLog();
 }
 
 void logMessage(LogLevel level, const char* format, ...) {

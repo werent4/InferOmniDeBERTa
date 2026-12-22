@@ -8,7 +8,7 @@
 
 // set by examples/CMakeLists.txt
 #ifndef OMNI_ASSETS_DIR
-#define OMNI_ASSETS_DIR "examples/assets"
+#define OMNI_ASSETS_DIR "assets"
 #endif
 
 // search: the prompts of the checkpoint (config_sentence_transformers.json) go into the texts of the queries and
