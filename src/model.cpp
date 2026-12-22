@@ -7,6 +7,7 @@
 #include "runtime.h"
 #include "image_utils.h"
 #include "audio_utils.h"
+#include "log.h"
 #include <algorithm>
 #ifdef OMNI_TIMINGS
 #include <chrono>
@@ -72,6 +73,7 @@ Model& Model::operator=(Model&&) noexcept = default;
 Model::~Model() = default;
 
 Model Model::load(const std::string& path, const Options& options) {
+    initLog();
     if (!std::filesystem::is_regular_file(path))
         throw std::runtime_error("Model: " + path + " not found: give the .gguf file of scripts/convert.py");
     auto weights = std::make_unique<Weights>(path);

@@ -9,7 +9,7 @@ import inferomnideberta as omni
 
 collect_ignore = ["test_tasks.py"]
 
-ASSETS = Path(__file__).resolve().parents[1] / "examples" / "assets"
+ASSETS = Path(__file__).resolve().parents[1] / "assets"
 DEVICE = os.environ.get("OMNI_TEST_DEVICE", "cpu")
 GOLDEN = json.loads((Path(__file__).resolve().parent / "golden" / "OmniDeBERTa-100M-A30M-Embedder.json").read_text())
 

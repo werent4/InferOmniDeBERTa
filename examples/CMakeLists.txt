@@ -6,7 +6,7 @@ endif()
 
 foreach(example ${examples})
     add_executable(${example}_example ${example}_example.cpp)
-    target_compile_definitions(${example}_example PRIVATE OMNI_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
+    target_compile_definitions(${example}_example PRIVATE OMNI_ASSETS_DIR="${PROJECT_SOURCE_DIR}/assets")
     target_link_libraries(${example}_example PRIVATE omnideberta)
 endforeach()
 

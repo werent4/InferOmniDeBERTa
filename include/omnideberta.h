@@ -260,8 +260,8 @@ enum class LogLevel {
 };
 
 // where the messages of the library and of ggml go (one callback for the process: it sets ggml_log_set), the text as
-// ggml gives it, a line ends with '\n'; nullptr: stderr, the default. A callback that does nothing silences them.
-// Set it before Model::load, not during a call
+// ggml gives it, a line ends with '\n'; nullptr: stderr without the debug messages of ggml, the default. A callback
+// that does nothing silences them. Set it before Model::load, not during a call
 using LogCallback = std::function<void(LogLevel level, const std::string& text)>;
 OMNI_API void setLogCallback(LogCallback callback);
 
