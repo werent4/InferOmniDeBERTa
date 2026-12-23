@@ -13,11 +13,11 @@ on CPU, CUDA, Metal and BLAS. One encoder for the three modalities, weights in f
 ## Python
 
 ```sh
-pip install inferomnideberta # CPU; macOS Metal"
+pip install inferomnideberta # CPU; macOS Metal
 pip install "inferomnideberta[cu12]" --extra-index-url https://werent4.github.io/InferOmniDeBERTa/whl/cu12 # CUDA
 ```
 
-**The CUDA wheels need Python 3.12+** and an **NVIDIA driver**; `[av]` adds pillow and soundfile. 
+**The CUDA wheels need Python 3.10+** and an **NVIDIA driver**; `[av]` adds pillow and soundfile. 
 The wheels, the GPUs and the build from source: [python/README.md](python/README.md#install). From the
 cloned repo: `pip install .` (`CMAKE_ARGS="-DGGML_CUDA=ON"` for CUDA).
 

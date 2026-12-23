@@ -32,11 +32,10 @@ pip install "inferomnideberta[cu12]" --extra-index-url https://werent4.github.io
 - `[cu12]` installs cuBLAS and the CUDA runtime from PyPI; only the NVIDIA driver is needed.
 - GPUs: compute capability 7.5 and newer (RTX 20xx, T4 and later).
 - The version is `<version>+cu12`: pip takes it over the CPU wheel of PyPI. Over an installed CPU version: `--upgrade`.
-- Python 3.10 and 3.11: pip takes the CPU wheel of PyPI; build from source for CUDA.
 
 ### From source
 
-For CUDA on Python 3.10 / 3.11 or older GPUs, for the other systems and for a build optimized for your CPU. Needs
+For CUDA on older GPUs, for the other systems and for a build optimized for your CPU. Needs
 CMake 3.20+, a C++17 compiler and Rust (`cargo`); on macOS the compiler is the one of the Xcode Command Line Tools
 (`xcode-select --install`).
 
