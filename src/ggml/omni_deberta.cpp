@@ -215,6 +215,40 @@ static ggml_tensor* omni_deberta_build_batch_experts(
     return ggml_reshape_3d(cctx, out, hidden, x->ne[1], x->ne[2]);
 }
 
+// relative embeddings: encoder.LayerNorm (norm_rel_ebd = layer_norm)
+static ggml_tensor* omni_deberta_rel_embeddings(ggml_context* ctx, const omni_deberta_model* model) {
+    const auto& tensors = model->tensors;
+    return omni_deberta_layer_norm(ctx, tensors.at("encoder.rel_embeddings.weight"),
+        tensors.at("encoder.LayerNorm.weight"), tensors.at("encoder.LayerNorm.bias"), model->hparams.layer_norm_eps);
+}
+
+static deberta_layer_params omni_deberta_layer_params(const deberta_hparams& hparams) {
+    deberta_layer_params layer_params = {
+        /*.layer_norm_eps =*/ hparams.layer_norm_eps,
+        /*.use_c2p        =*/ deberta_use_c2p(hparams),
+        /*.use_p2c        =*/ deberta_use_p2c(hparams),
+        /*.center_pos_key =*/ true,
+    };
+    return layer_params;
+}
+
+std::vector<ggml_tensor*> omni_deberta_build_pos_keys(ggml_context* ctx, const omni_deberta_model* model) {
+    const auto& hparams = model->hparams;
+    const deberta_layer_params layer_params = omni_deberta_layer_params(hparams);
+    std::vector<ggml_tensor*> keys;
+    if (!layer_params.use_c2p) return keys;
+
+    ggml_tensor* rel_emb = omni_deberta_rel_embeddings(ctx, model);
+    for (int il = 0; il < hparams.num_hidden_layers; il++) {
+        const std::string prefix = "encoder.layer." + std::to_string(il) + ".";
+        keys.push_back(deberta_build_pos_key(ctx, layer_params, rel_emb,
+            model->tensors.at(prefix + "attention.self.key_proj.weight"),
+            model->tensors.at(prefix + "attention.self.key_proj.bias"),
+            deberta_att_span(hparams)));
+    }
+    return keys;
+}
+
 ggml_tensor* omni_deberta_build_graph_in_ctx(
     ggml_context* ctx,
     const omni_deberta_ctx* octx,
@@ -309,16 +343,12 @@ ggml_tensor* omni_deberta_build_graph_in_ctx(
     ggml_tensor* x = omni_deberta_build_batch_embeddings(ctx, octx, input_ids, modality_ids, token_mask,
         patches, audio_features, audio_mask, audio_token_index, embed_index, batch_size, seq_len);
 
-    // relative embeddings: encoder.LayerNorm (norm_rel_ebd = layer_norm)
-    ggml_tensor* rel_emb = omni_deberta_layer_norm(ctx, tensors.at("encoder.rel_embeddings.weight"),
-        tensors.at("encoder.LayerNorm.weight"), tensors.at("encoder.LayerNorm.bias"), hparams.layer_norm_eps);
+    ggml_tensor* rel_emb = omni_deberta_rel_embeddings(ctx, &octx->model);
 
-    deberta_layer_params layer_params = {
-        /*.layer_norm_eps =*/ hparams.layer_norm_eps,
-        /*.use_c2p        =*/ deberta_use_c2p(hparams),
-        /*.use_p2c        =*/ deberta_use_p2c(hparams),
-        /*.center_pos_key =*/ true,
-    };
+    deberta_layer_params layer_params = omni_deberta_layer_params(hparams);
+    layer_params.c2p_first = octx->c2p_first;
+    layer_params.c2p_rows = octx->c2p_rows;
+    layer_params.cpu_gather = octx->cpu_gather;
 
     for (int il = 0; il < hparams.num_hidden_layers; il++) {
         const std::string prefix = "encoder.layer." + std::to_string(il) + ".";
@@ -334,6 +364,9 @@ ggml_tensor* omni_deberta_build_graph_in_ctx(
             /*.ln_w  =*/ tensors.at(prefix + "attention.output.LayerNorm.weight"),
             /*.ln_b  =*/ tensors.at(prefix + "attention.output.LayerNorm.bias"),
         };
+        // computed at load: omni_deberta_build_pos_keys
+        if (layer_params.use_c2p)
+            attn_tensors.pos_key = tensors.at(prefix + "attention.self.pos_key");
 
         // HF OmniDebertaEncoder: with images, the layers of relative_2d_layers take the 2-D positions
         const bool grid_layer = c2p_idx_2d && std::find(octx->relative_2d_layers.begin(), octx->relative_2d_layers.end(), il + 1) != octx->relative_2d_layers.end();

@@ -34,6 +34,7 @@ Runtime::Runtime(
 
     initBackend(device, n_threads);
     m_weights->load(m_backend);
+    m_encoder->setCpuGather(device == Device::CPU || device == Device::BLAS);
 
     m_maxNodes = m_encoder->maxNodes() + m_embedHead->maxNodes();
     if (m_segmentHead) m_maxNodes += m_segmentHead->maxNodes();
@@ -45,6 +46,8 @@ Runtime::Runtime(
     m_sched = ggml_backend_sched_new(backends, NULL, n_backends, m_maxNodes, false, false);
     if (!m_sched)
         throw std::runtime_error("Runtime: failed to init backend sched");
+
+    m_encoder->precomputePosKeys(m_sched, m_backend);
 }
 
 Runtime::~Runtime() {

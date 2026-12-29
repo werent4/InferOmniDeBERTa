@@ -71,11 +71,68 @@ static ggml_tensor* deberta_gather_rel_pos(ggml_context* ctx, ggml_tensor* src, 
     return ggml_permute(ctx, out, 2, 0, 1, 3);
 }
 
+// dst[j, i, h, b] = scores[j, i, h, b] + src[k, i, h, b] in one pass (CPU backend): k = idx[j - i + seq - 1] for the
+// indices of the token order (idx [>= 2 * seq - 1], the relative shift over any rows of src), else k = idx[j, i(, b)]
+// (deberta_gather_rel_pos)
+static void deberta_gather_add_op(ggml_tensor* dst, int ith, int nth, void* userdata) {
+    (void)userdata;
+    const ggml_tensor* scores = dst->src[0]; // [seq, seq, heads, batch]
+    const ggml_tensor* src = dst->src[1];    // [rows, seq, heads, batch]
+    const ggml_tensor* idx = dst->src[2];    // I32
+    const int64_t seq = dst->ne[0];
+    const int64_t n_heads = dst->ne[2];
+    const bool order = idx->ne[1] == 1;
+
+    // the rows (query, head, batch) split over the threads
+    const int64_t n_rows = seq * n_heads * dst->ne[3];
+    const int64_t per_thread = (n_rows + nth - 1) / nth;
+    const int64_t first = per_thread * ith;
+    const int64_t last = std::min(first + per_thread, n_rows);
+    for (int64_t r = first; r < last; r++) {
+        const int64_t i = r % seq;
+        const int64_t h = (r / seq) % n_heads;
+        const int64_t b = r / (seq * n_heads);
+        const float* s = (const float*)((const char*)scores->data + i * scores->nb[1] + h * scores->nb[2] + b * scores->nb[3]);
+        const float* p = (const float*)((const char*)src->data + i * src->nb[1] + h * src->nb[2] + b * src->nb[3]);
+        float* d = (float*)((char*)dst->data + i * dst->nb[1] + h * dst->nb[2] + b * dst->nb[3]);
+        const int32_t* k = order
+            ? (const int32_t*)idx->data + (seq - 1 - i)
+            : (const int32_t*)((const char*)idx->data + i * idx->nb[1] + (idx->ne[2] > 1 ? b * idx->nb[2] : 0));
+        for (int64_t j = 0; j < seq; j++)
+            d[j] = s[j] + p[k[j]];
+    }
+}
+
+static ggml_tensor* deberta_gather_add(ggml_context* ctx, ggml_tensor* scores, ggml_tensor* src, ggml_tensor* idx) {
+    ggml_tensor* args[] = { scores, src, idx };
+    return ggml_custom_4d(ctx, GGML_TYPE_F32, scores->ne[0], scores->ne[1], scores->ne[2], scores->ne[3],
+                          args, 3, deberta_gather_add_op, GGML_N_TASKS_MAX, nullptr);
+}
+
+ggml_tensor* deberta_build_pos_key(
+    ggml_context* cctx,
+    const deberta_layer_params& params,
+    ggml_tensor* rel_emb,
+    ggml_tensor* k_w,
+    ggml_tensor* k_b,
+    int att_span
+) {
+    // HF rel_embeddings[0 : 2 * att_span]
+    ggml_tensor* rel_slice = ggml_view_2d(cctx, rel_emb, rel_emb->ne[0], 2 * att_span, rel_emb->nb[1], 0);
+    if (params.center_pos_key) {
+        // the key bias cancels out after centering
+        ggml_tensor* rel_mean = ggml_mean(cctx, ggml_cont(cctx, ggml_transpose(cctx, rel_slice))); // [1, hidden]
+        rel_mean = ggml_reshape_2d(cctx, rel_mean, rel_slice->ne[0], 1);
+        return ggml_mul_mat(cctx, k_w, ggml_sub(cctx, rel_slice, rel_mean));
+    }
+    return ggml_add(cctx, ggml_mul_mat(cctx, k_w, rel_slice), k_b);
+}
+
 ggml_tensor* deberta_build_batch_attention(
     ggml_context* cctx,
     const deberta_layer_params& params,
     ggml_tensor* x, // [hidden, seq, batch]
-    ggml_tensor* attn_masks, // [seq, batch]
+    ggml_tensor* attn_masks, // [seq, batch] (0 / -INF), nullptr: no padding
     deberta_attn_tensors& T,
     ggml_tensor* rel_emb,  
     ggml_tensor* c2p_idx,
@@ -111,36 +168,36 @@ ggml_tensor* deberta_build_batch_attention(
 
     ggml_tensor* scores = ggml_mul_mat(cctx, K, Q);
 
-    // HF rel_embeddings[0 : 2 * att_span]
-    const int n_pos = 2 * att_span;
-    ggml_tensor* rel_slice = ggml_view_2d(cctx, rel_emb, rel_emb->ne[0], n_pos, rel_emb->nb[1], 0);
-    
     if (params.use_c2p) {
-        // [deberta_rel_pos_rows] indices: the rows of every relative position, then a shift;
-        // [seq, seq(, batch)]: a gather
-        const bool shift = c2p_idx->ne[1] == 1;
-        ggml_tensor* key_rows = shift ? ggml_get_rows(cctx, rel_slice, c2p_idx) : rel_slice;
-        ggml_tensor* pos_key = nullptr;
-        if (params.center_pos_key) {
-            // the key bias cancels out after centering
-            ggml_tensor* rel_mean = ggml_mean(cctx, ggml_cont(cctx, ggml_transpose(cctx, rel_slice))); // [1, hidden]
-            rel_mean = ggml_reshape_2d(cctx, rel_mean, rel_slice->ne[0], 1);
-            pos_key = ggml_mul_mat(cctx, T.k_w, ggml_sub(cctx, key_rows, rel_mean));
-        } else {
-            pos_key = ggml_mul_mat(cctx, T.k_w, key_rows);
-            pos_key = ggml_add(cctx, pos_key, T.k_b);
-        }
+        // T.pos_key: the keys of all the relative positions (deberta_build_pos_key, computed once at load);
+        // [deberta_rel_pos_rows] indices of the token order: the rows of every relative position, then a shift, or
+        // (c2p_rows) the rows the sequence takes, gathered; [seq, seq(, batch)]: a gather of all the rows
+        GGML_ASSERT(T.pos_key);
+        const bool order = c2p_idx->ne[1] == 1;
+        const bool compact = order && params.c2p_rows > 0;
+        const bool shift = order && !compact;
+        ggml_tensor* pos_key = T.pos_key;
+        if (compact)
+            pos_key = ggml_view_2d(cctx, T.pos_key, T.pos_key->ne[0], params.c2p_rows, T.pos_key->nb[1],
+                                   params.c2p_first * T.pos_key->nb[1]);
+        else if (shift)
+            pos_key = ggml_get_rows(cctx, T.pos_key, c2p_idx);
 
-        pos_key = ggml_reshape_3d(cctx, pos_key, head_dim, n_heads, key_rows->ne[1]);
+        pos_key = ggml_reshape_3d(cctx, pos_key, head_dim, n_heads, pos_key->ne[1]);
         pos_key = ggml_cont(cctx, ggml_permute(cctx, pos_key, 0, 2, 1, 3)); // [head_dim, rows, n_heads]
 
         ggml_tensor* c2p_raw = ggml_mul_mat(cctx, pos_key, Q);
-        ggml_tensor* c2p = shift ? deberta_shift_rel_pos(cctx, c2p_raw)
-                                 : ggml_cont(cctx, deberta_gather_rel_pos(cctx, c2p_raw, c2p_idx));
-        scores = ggml_add(cctx, scores, c2p);
+        if (shift)
+            scores = ggml_add(cctx, scores, deberta_shift_rel_pos(cctx, c2p_raw));
+        else if (compact || params.cpu_gather)
+            scores = deberta_gather_add(cctx, scores, c2p_raw, c2p_idx);
+        else
+            scores = ggml_add(cctx, scores, ggml_cont(cctx, deberta_gather_rel_pos(cctx, c2p_raw, c2p_idx)));
     }
 
     if (params.use_p2c) {
+        // HF rel_embeddings[0 : 2 * att_span]
+        ggml_tensor* rel_slice = ggml_view_2d(cctx, rel_emb, rel_emb->ne[0], 2 * att_span, rel_emb->nb[1], 0);
         ggml_tensor* query_rows = ggml_get_rows(cctx, rel_slice, p2c_idx);
         ggml_tensor* pos_query = ggml_mul_mat(cctx, T.q_w, query_rows);
         pos_query = ggml_add(cctx, pos_query, T.q_b);
@@ -155,9 +212,10 @@ ggml_tensor* deberta_build_batch_attention(
         scores = ggml_add(cctx, scores, p2c); // [seq_q, seq_k, n_heads, batch]
     }
 
-    attn_masks = ggml_reshape_4d(cctx, attn_masks, seq, 1, 1, batch_size);
-
-    scores = ggml_add(cctx, scores, attn_masks);
+    if (attn_masks) {
+        attn_masks = ggml_reshape_4d(cctx, attn_masks, seq, 1, 1, batch_size);
+        scores = ggml_add(cctx, scores, attn_masks);
+    }
     scores = ggml_soft_max(cctx, scores);
 
     ggml_tensor* ctx_layer = ggml_mul_mat(cctx, V, scores);
