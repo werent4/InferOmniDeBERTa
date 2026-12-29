@@ -45,13 +45,13 @@ struct deberta_layer_params {
     bool use_c2p;
     bool use_p2c;
     bool center_pos_key = false;
-    // c2p of the token order over the rows [c2p_first, c2p_first + c2p_rows) of rel_emb only, gathered by
-    // deberta_gather_add (c2p_idx: the deberta_rel_pos_indices minus c2p_first); 0: the rows of every relative
-    // position, then the relative shift
+    // the ops other than the matmuls run on the CPU backend: deberta_gather_softmax gathers c2p, adds it and the mask
+    // to the scores and takes the softmax in one pass
+    bool cpu_gather = false;
+    // with cpu_gather: c2p of the token order over the rows [c2p_first, c2p_first + c2p_rows) of rel_emb only (c2p_idx:
+    // the deberta_rel_pos_indices minus c2p_first)
     int c2p_first = 0;
     int c2p_rows = 0;
-    // the gathers run on the CPU backend: deberta_gather_add (one pass) instead of ggml_get_rows + ggml_cont + ggml_add
-    bool cpu_gather = false;
 };
 
 struct deberta_attn_tensors {

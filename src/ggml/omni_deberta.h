@@ -46,8 +46,8 @@ struct omni_deberta_ctx {
     bool positions_2d = false; // the batch has images: the layers of relative_2d_layers take omni_c2p_idx_2d
     std::vector<int> relative_2d_layers; // 1-based
 
-    // deberta_layer_params: the rows of rel_emb c2p of the token order takes (0 rows: all, shifted) and the gathers on
-    // the CPU backend
+    // deberta_layer_params: c2p and the softmax in one op of the CPU backend, and the rows of rel_emb c2p of the token
+    // order takes there
     int c2p_first = 0;
     int c2p_rows = 0;
     bool cpu_gather = false;

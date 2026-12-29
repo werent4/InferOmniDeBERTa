@@ -149,13 +149,10 @@ void Encoder::precomputeIndices(int seq_len) {
         const int n_pos = 2 * deberta_att_span(m_model.hparams);
         const auto used = std::minmax_element(m_c2pIdx.begin(), m_c2pIdx.begin() + 2 * seq_len - 1);
         const int lowest = *used.first;
-        const int rows = std::min((*used.second - lowest + 1 + 3) / 4 * 4, n_pos);
-        if (rows < deberta_rel_pos_rows(seq_len)) {
-            m_c2pFirst = std::min(lowest, n_pos - rows);
-            m_c2pRows = rows;
-            for (int32_t& index : m_c2pIdx)
-                index -= m_c2pFirst;
-        }
+        m_c2pRows = std::min((*used.second - lowest + 1 + 3) / 4 * 4, n_pos);
+        m_c2pFirst = std::min(lowest, n_pos - m_c2pRows);
+        for (int32_t& index : m_c2pIdx)
+            index -= m_c2pFirst;
     }
     m_p2cIdx.clear();
     if (deberta_use_p2c(m_model.hparams))

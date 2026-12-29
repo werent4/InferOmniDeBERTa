@@ -3,6 +3,10 @@
 #include <algorithm>
 #include <cmath>
 
+// the kernel of ggml_soft_max (ggml/src/ggml-cpu/vec.h, a private header; ggml is linked statically):
+// y = exp(x - max), returns the sum of y; y may be x
+extern "C" double ggml_vec_soft_max_f32(const int n, float* y, const float* x, float max);
+
 bool deberta_check_hparams(deberta_hparams& hparams, std::string& error) {
     // as HF DebertaV2Encoder / OmniDebertaEncoder
     if (hparams.max_relative_positions < 1) {
@@ -71,14 +75,16 @@ static ggml_tensor* deberta_gather_rel_pos(ggml_context* ctx, ggml_tensor* src, 
     return ggml_permute(ctx, out, 2, 0, 1, 3);
 }
 
-// dst[j, i, h, b] = scores[j, i, h, b] + src[k, i, h, b] in one pass (CPU backend): k = idx[j - i + seq - 1] for the
-// indices of the token order (idx [>= 2 * seq - 1], the relative shift over any rows of src), else k = idx[j, i(, b)]
-// (deberta_gather_rel_pos)
-static void deberta_gather_add_op(ggml_tensor* dst, int ith, int nth, void* userdata) {
+// attention probabilities on the CPU backend, in place of the scores:
+// scores[j, i, h, b] = softmax over j of (scores[j, i, h, b] + src[k, i, h, b] + mask[j, b]), row by row, so that a row
+// stays in the L1 cache; k = idx[j - i + seq - 1] for the indices of the token order (idx [>= 2 * seq - 1], the relative
+// shift over any rows of src), else k = idx[j, i(, b)] (deberta_gather_rel_pos).
+// The same operations in the same order as ggml_add + ggml_soft_max: bit-exact with them
+static void deberta_gather_softmax_op(ggml_tensor* dst, int ith, int nth, void* userdata) {
     (void)userdata;
-    const ggml_tensor* scores = dst->src[0]; // [seq, seq, heads, batch]
-    const ggml_tensor* src = dst->src[1];    // [rows, seq, heads, batch]
-    const ggml_tensor* idx = dst->src[2];    // I32
+    const ggml_tensor* src = dst->src[1];  // [rows, seq, heads, batch]
+    const ggml_tensor* idx = dst->src[2];  // I32
+    const ggml_tensor* mask = dst->src[3]; // [seq, batch] (0 / -INF), nullptr: no padding
     const int64_t seq = dst->ne[0];
     const int64_t n_heads = dst->ne[2];
     const bool order = idx->ne[1] == 1;
@@ -92,21 +98,40 @@ static void deberta_gather_add_op(ggml_tensor* dst, int ith, int nth, void* user
         const int64_t i = r % seq;
         const int64_t h = (r / seq) % n_heads;
         const int64_t b = r / (seq * n_heads);
-        const float* s = (const float*)((const char*)scores->data + i * scores->nb[1] + h * scores->nb[2] + b * scores->nb[3]);
         const float* p = (const float*)((const char*)src->data + i * src->nb[1] + h * src->nb[2] + b * src->nb[3]);
         float* d = (float*)((char*)dst->data + i * dst->nb[1] + h * dst->nb[2] + b * dst->nb[3]);
         const int32_t* k = order
             ? (const int32_t*)idx->data + (seq - 1 - i)
             : (const int32_t*)((const char*)idx->data + i * idx->nb[1] + (idx->ne[2] > 1 ? b * idx->nb[2] : 0));
         for (int64_t j = 0; j < seq; j++)
-            d[j] = s[j] + p[k[j]];
+            d[j] += p[k[j]];
+        if (mask) {
+            const float* m = (const float*)((const char*)mask->data + b * mask->nb[1]);
+            for (int64_t j = 0; j < seq; j++)
+                d[j] += m[j];
+        }
+
+        // 8 running maxima: the compiler vectorizes them, unlike a single one
+        float lanes[8];
+        std::fill(lanes, lanes + 8, -INFINITY);
+        int64_t j = 0;
+        for (; j + 8 <= seq; j += 8)
+            for (int l = 0; l < 8; l++)
+                lanes[l] = d[j + l] > lanes[l] ? d[j + l] : lanes[l];
+        float max = *std::max_element(lanes, lanes + 8);
+        for (; j < seq; j++)
+            max = std::max(max, d[j]);
+
+        const float norm = (float)(1.0 / ggml_vec_soft_max_f32((int)seq, d, d, max));
+        for (j = 0; j < seq; j++)
+            d[j] *= norm;
     }
 }
 
-static ggml_tensor* deberta_gather_add(ggml_context* ctx, ggml_tensor* scores, ggml_tensor* src, ggml_tensor* idx) {
-    ggml_tensor* args[] = { scores, src, idx };
-    return ggml_custom_4d(ctx, GGML_TYPE_F32, scores->ne[0], scores->ne[1], scores->ne[2], scores->ne[3],
-                          args, 3, deberta_gather_add_op, GGML_N_TASKS_MAX, nullptr);
+// overwrites scores
+static ggml_tensor* deberta_gather_softmax(ggml_context* ctx, ggml_tensor* scores, ggml_tensor* src, ggml_tensor* idx, ggml_tensor* mask) {
+    ggml_tensor* args[] = { src, idx, mask };
+    return ggml_custom_inplace(ctx, scores, args, mask ? 3 : 2, deberta_gather_softmax_op, GGML_N_TASKS_MAX, nullptr);
 }
 
 ggml_tensor* deberta_build_pos_key(
@@ -168,14 +193,15 @@ ggml_tensor* deberta_build_batch_attention(
 
     ggml_tensor* scores = ggml_mul_mat(cctx, K, Q);
 
+    ggml_tensor* cpu_c2p = nullptr; // added by deberta_gather_softmax
     if (params.use_c2p) {
         // T.pos_key: the keys of all the relative positions (deberta_build_pos_key, computed once at load);
         // [deberta_rel_pos_rows] indices of the token order: the rows of every relative position, then a shift, or
-        // (c2p_rows) the rows the sequence takes, gathered; [seq, seq(, batch)]: a gather of all the rows
+        // (cpu_gather) the rows the sequence takes, gathered; [seq, seq(, batch)]: a gather of all the rows
         GGML_ASSERT(T.pos_key);
         const bool order = c2p_idx->ne[1] == 1;
-        const bool compact = order && params.c2p_rows > 0;
-        const bool shift = order && !compact;
+        const bool compact = order && params.cpu_gather;
+        const bool shift = order && !params.cpu_gather;
         ggml_tensor* pos_key = T.pos_key;
         if (compact)
             pos_key = ggml_view_2d(cctx, T.pos_key, T.pos_key->ne[0], params.c2p_rows, T.pos_key->nb[1],
@@ -187,10 +213,10 @@ ggml_tensor* deberta_build_batch_attention(
         pos_key = ggml_cont(cctx, ggml_permute(cctx, pos_key, 0, 2, 1, 3)); // [head_dim, rows, n_heads]
 
         ggml_tensor* c2p_raw = ggml_mul_mat(cctx, pos_key, Q);
-        if (shift)
+        if (params.cpu_gather)
+            cpu_c2p = c2p_raw;
+        else if (shift)
             scores = ggml_add(cctx, scores, deberta_shift_rel_pos(cctx, c2p_raw));
-        else if (compact || params.cpu_gather)
-            scores = deberta_gather_add(cctx, scores, c2p_raw, c2p_idx);
         else
             scores = ggml_add(cctx, scores, ggml_cont(cctx, deberta_gather_rel_pos(cctx, c2p_raw, c2p_idx)));
     }
@@ -212,11 +238,15 @@ ggml_tensor* deberta_build_batch_attention(
         scores = ggml_add(cctx, scores, p2c); // [seq_q, seq_k, n_heads, batch]
     }
 
-    if (attn_masks) {
-        attn_masks = ggml_reshape_4d(cctx, attn_masks, seq, 1, 1, batch_size);
-        scores = ggml_add(cctx, scores, attn_masks);
+    if (cpu_c2p) {
+        scores = deberta_gather_softmax(cctx, scores, cpu_c2p, c2p_idx, attn_masks);
+    } else {
+        if (attn_masks) {
+            attn_masks = ggml_reshape_4d(cctx, attn_masks, seq, 1, 1, batch_size);
+            scores = ggml_add(cctx, scores, attn_masks);
+        }
+        scores = ggml_soft_max(cctx, scores);
     }
-    scores = ggml_soft_max(cctx, scores);
 
     ggml_tensor* ctx_layer = ggml_mul_mat(cctx, V, scores);
     ctx_layer = ggml_cont(cctx, ggml_permute(cctx, ctx_layer, 0, 2, 1, 3)); // [head_dim, n_heads, seq, batch]

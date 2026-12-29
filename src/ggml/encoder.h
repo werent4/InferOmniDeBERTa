@@ -46,8 +46,9 @@ public:
 
     void setInputs(ggml_cgraph* gf, const InferInput& input);
 
-    // the ops other than the matmuls run on the CPU backend (Device CPU, BLAS): the relative positions are gathered
-    // by a custom op, and c2p of the token order takes the rows of the relative positions of the sequence only
+    // the ops other than the matmuls run on the CPU backend (Device CPU, BLAS): c2p and the softmax of the
+    // attention are one custom op, and c2p of the token order takes the rows of the relative positions of the sequence
+    // only
     void setCpuGather(bool cpu_gather) { m_cpuGather = cpu_gather; m_cached_seq = 0; }
 
     // the c2p keys of the relative positions of every layer (omni_deberta_build_pos_keys): they depend on the weights
@@ -84,7 +85,7 @@ private:
     std::vector<int32_t> m_p2cIdx; // only with p2c
     int m_cached_seq = 0;
     bool m_cpuGather = false;
-    int m_c2pFirst = 0; // m_c2pRows > 0: m_c2pIdx are from row m_c2pFirst of rel_embeddings
+    int m_c2pFirst = 0; // m_cpuGather: m_c2pIdx are from row m_c2pFirst of rel_embeddings
     int m_c2pRows = 0;
 
     // the batch the graph is built for
