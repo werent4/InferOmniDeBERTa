@@ -26,6 +26,10 @@ public:
         int num_mel_bins,
         const std::vector<Modality>& modalities
     );
+    ~Encoder();
+
+    Encoder(const Encoder&) = delete;
+    Encoder& operator=(const Encoder&) = delete;
 
     // as HF _keys_to_ignore_on_load_unexpected: the tensors of the stems and experts of the modalities the model is
     // not built for (Weights::createTensors skip)
@@ -41,6 +45,15 @@ public:
     ggml_tensor* build(ggml_context* ctx, int seq_len, int batch_size);
 
     void setInputs(ggml_cgraph* gf, const InferInput& input);
+
+    // the ops other than the matmuls run on the CPU backend (Device CPU, BLAS): c2p and the softmax of the
+    // attention are one custom op, and c2p of the token order takes the rows of the relative positions of the sequence
+    // only
+    void setCpuGather(bool cpu_gather) { m_cpuGather = cpu_gather; m_cached_seq = 0; }
+
+    // the c2p keys of the relative positions of every layer (omni_deberta_build_pos_keys): they depend on the weights
+    // only, computed once by sched with the kernels of the forward pass and kept in a buffer of backend
+    void precomputePosKeys(ggml_backend_sched_t sched, ggml_backend_t backend);
     size_t maxNodes() const { return OMNI_DEBERTA_MAX_NODES; }
 
     // the decoder of the LM head (tied to the word embeddings)
@@ -64,15 +77,21 @@ private:
     int m_relative2dStride;
     int m_numMelBins;
     omni_deberta_model m_model;
+    ggml_context* m_posKeyCtx = nullptr; // the c2p keys of precomputePosKeys, in m_model.tensors
+    ggml_backend_buffer_t m_posKeyBuffer = nullptr;
 
     // relative position indices [deberta_rel_pos_rows], cached per seq_len
     std::vector<int32_t> m_c2pIdx;
     std::vector<int32_t> m_p2cIdx; // only with p2c
     int m_cached_seq = 0;
+    bool m_cpuGather = false;
+    int m_c2pFirst = 0; // m_cpuGather: m_c2pIdx are from row m_c2pFirst of rel_embeddings
+    int m_c2pRows = 0;
 
     // the batch the graph is built for
     std::vector<int32_t> m_modalityIds; // [seq * batch]
     std::vector<float> m_tokenMask;     // [seq * batch]
+    bool m_padded = false;              // a token of the batch is padding: the graph adds the attention mask
     omni_deberta_routing m_routing;
     int m_nImages = 0;
     int m_nClips = 0;

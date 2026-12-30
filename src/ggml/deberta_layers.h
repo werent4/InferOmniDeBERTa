@@ -45,6 +45,13 @@ struct deberta_layer_params {
     bool use_c2p;
     bool use_p2c;
     bool center_pos_key = false;
+    // the ops other than the matmuls run on the CPU backend: deberta_gather_softmax gathers c2p, adds it and the mask
+    // to the scores and takes the softmax in one pass
+    bool cpu_gather = false;
+    // with cpu_gather: c2p of the token order over the rows [c2p_first, c2p_first + c2p_rows) of rel_emb only (c2p_idx:
+    // the deberta_rel_pos_indices minus c2p_first)
+    int c2p_first = 0;
+    int c2p_rows = 0;
 };
 
 struct deberta_attn_tensors {
@@ -53,6 +60,7 @@ struct deberta_attn_tensors {
     ggml_tensor *v_w, *v_b;
     ggml_tensor *out_w, *out_b;
     ggml_tensor *ln_w, *ln_b;
+    ggml_tensor *pos_key = nullptr; // c2p: deberta_build_pos_key of the layer [hidden, 2 * att_span]
 };
 
 struct deberta_inter_ffn_tensors {
@@ -61,15 +69,27 @@ struct deberta_inter_ffn_tensors {
     ggml_tensor *ln_w, *ln_b;
 };
 
+// HF c2p keys of all the relative positions, key_proj(rel_embeddings[0 : 2 * att_span]) [hidden, 2 * att_span]:
+// centered (center_pos_key: the key bias cancels out) or + the key bias; they depend on the weights only, so
+// omni::Encoder computes them once at load (deberta_attn_tensors::pos_key)
+ggml_tensor* deberta_build_pos_key(
+    ggml_context* cctx,
+    const deberta_layer_params& params,
+    ggml_tensor* rel_emb, // normalized relative embeddings [hidden, >= 2 * att_span]
+    ggml_tensor* k_w,
+    ggml_tensor* k_b,
+    int att_span
+);
+
 // disentangled self-attention + output dense, residual, LayerNorm;
-// rel_emb: normalized relative embeddings [hidden, >= 2 * att_span]; c2p_idx / p2c_idx: I32 graph inputs,
+// rel_emb: normalized relative embeddings [hidden, >= 2 * att_span] (p2c); c2p_idx / p2c_idx: I32 graph inputs,
 // [deberta_rel_pos_rows] (deberta_rel_pos_indices); c2p_idx may also be the gather indices of every query
 // [seq, seq(, batch)]
 ggml_tensor* deberta_build_batch_attention(
     ggml_context* cctx,
     const deberta_layer_params& params,
     ggml_tensor* x, // [hidden, seq, batch]
-    ggml_tensor* attn_masks, // [seq, batch]
+    ggml_tensor* attn_masks, // [seq, batch] (0 / -INF), nullptr: no padding
     deberta_attn_tensors& T,
     ggml_tensor* rel_emb,
     ggml_tensor* c2p_idx,

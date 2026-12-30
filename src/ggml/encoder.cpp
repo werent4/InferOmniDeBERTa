@@ -11,6 +11,7 @@
 #include "ggml-cuda.h"
 #endif
 #include "ggml-cpu.h"
+#include "ggml-alloc.h"
 
 namespace omni {
 
@@ -57,6 +58,69 @@ Encoder::Encoder(
     }
 }
 
+Encoder::~Encoder() {
+    if (m_posKeyBuffer) ggml_backend_buffer_free(m_posKeyBuffer);
+    if (m_posKeyCtx) ggml_free(m_posKeyCtx);
+}
+
+void Encoder::precomputePosKeys(ggml_backend_sched_t sched, ggml_backend_t backend) {
+    if (m_posKeyCtx) throw std::logic_error("Encoder: the c2p keys are computed already");
+
+    const size_t buf_size = ggml_tensor_overhead() * OMNI_DEBERTA_MAX_NODES
+                          + ggml_graph_overhead_custom(OMNI_DEBERTA_MAX_NODES, false);
+    std::vector<uint8_t> buf(buf_size);
+    struct ggml_init_params params = {
+        /*.mem_size   =*/ buf_size,
+        /*.mem_buffer =*/ buf.data(),
+        /*.no_alloc   =*/ true,
+    };
+    ggml_context* ctx = ggml_init(params);
+    if (!ctx) throw std::runtime_error("Encoder: failed to init the context of the c2p keys");
+
+    const std::vector<ggml_tensor*> keys = omni_deberta_build_pos_keys(ctx, &m_model);
+    if (keys.empty()) {
+        ggml_free(ctx);
+        return;
+    }
+    ggml_cgraph* gf = ggml_new_graph_custom(ctx, OMNI_DEBERTA_MAX_NODES, false);
+    for (ggml_tensor* key : keys) {
+        ggml_set_output(key);
+        ggml_build_forward_expand(gf, key);
+    }
+
+    // one tensor per layer, in a buffer of the backend of the weights
+    struct ggml_init_params key_params = {
+        /*.mem_size   =*/ ggml_tensor_overhead() * keys.size(),
+        /*.mem_buffer =*/ nullptr,
+        /*.no_alloc   =*/ true,
+    };
+    m_posKeyCtx = ggml_init(key_params);
+    std::vector<ggml_tensor*> stored;
+    for (size_t il = 0; il < keys.size(); il++) {
+        stored.push_back(ggml_dup_tensor(m_posKeyCtx, keys[il]));
+        ggml_set_name(stored.back(), ("encoder.layer." + std::to_string(il) + ".attention.self.pos_key").c_str());
+    }
+    m_posKeyBuffer = ggml_backend_alloc_ctx_tensors(m_posKeyCtx, backend);
+
+    std::string error;
+    if (!m_posKeyBuffer) {
+        error = "failed to allocate the c2p keys";
+    } else if (!ggml_backend_sched_alloc_graph(sched, gf)) {
+        error = "failed to allocate the graph of the c2p keys";
+    } else if (ggml_backend_sched_graph_compute(sched, gf) != GGML_STATUS_SUCCESS) {
+        error = "failed to compute the c2p keys";
+    } else {
+        for (size_t il = 0; il < keys.size(); il++)
+            ggml_backend_tensor_copy(keys[il], stored[il]);
+    }
+    ggml_backend_sched_reset(sched);
+    ggml_free(ctx);
+    if (!error.empty()) throw std::runtime_error("Encoder: " + error);
+
+    for (ggml_tensor* key : stored)
+        m_model.tensors[ggml_get_name(key)] = key;
+}
+
 std::vector<std::string> Encoder::skippedTensors(const std::vector<Modality>& modalities) {
     std::vector<std::string> skip;
     for (Modality modality : { Modality::IMAGE, Modality::AUDIO }) {
@@ -77,6 +141,19 @@ void Encoder::precomputeIndices(int seq_len) {
     if (m_cached_seq == seq_len) return;
 
     m_c2pIdx = deberta_rel_pos_indices(seq_len, m_model.hparams, false);
+    // on the CPU backend c2p takes only the rows the relative positions of the sequence fall in (one range: the log
+    // buckets past position_buckets / 2 make it shorter than 2 * seq - 1), a multiple of 4 for the matmul kernels
+    m_c2pFirst = 0;
+    m_c2pRows = 0;
+    if (m_cpuGather) {
+        const int n_pos = 2 * deberta_att_span(m_model.hparams);
+        const auto used = std::minmax_element(m_c2pIdx.begin(), m_c2pIdx.begin() + 2 * seq_len - 1);
+        const int lowest = *used.first;
+        m_c2pRows = std::min((*used.second - lowest + 1 + 3) / 4 * 4, n_pos);
+        m_c2pFirst = std::min(lowest, n_pos - m_c2pRows);
+        for (int32_t& index : m_c2pIdx)
+            index -= m_c2pFirst;
+    }
     m_p2cIdx.clear();
     if (deberta_use_p2c(m_model.hparams))
         m_p2cIdx = deberta_rel_pos_indices(seq_len, m_model.hparams, true);
@@ -135,6 +212,7 @@ void Encoder::prepare(const InferInput& input) {
     const int n_tokens = seq_len * batch_size;
     m_modalityIds.assign(n_tokens, text);
     m_tokenMask.assign(n_tokens, 0.0f);
+    m_padded = false;
     std::vector<int> expert_ids(n_tokens, text);
 
     for (int b = 0; b < batch_size; b++) {
@@ -150,6 +228,7 @@ void Encoder::prepare(const InferInput& input) {
             if (ids[t] == m_imageTokenId) { m_modalityIds[i] = image; has_image = true; }
             else if (ids[t] == m_audioTokenId) { m_modalityIds[i] = audio; has_audio = true; }
             m_tokenMask[i] = mask[t] == 1 ? 1.0f : 0.0f;
+            if (mask[t] != 1) m_padded = true;
         }
 
         // HF get_expert_routing: the routed special tokens go to the medium of their sequence
@@ -272,13 +351,15 @@ void Encoder::setInputs(ggml_cgraph* gf, const InferInput& input) {
                                 seq_len * sizeof(int32_t));
 
     ggml_tensor* mask_t = ggml_graph_get_tensor(gf, "attention_masks");
-    std::vector<float> row(seq_len);
-    for (int b = 0; b < batch_size; b++) {
-        for (int j = 0; j < seq_len; j++)
-            row[j] = input.attention_mask[b][j] == 1 ? 0.0f : -INFINITY;
-        ggml_backend_tensor_set(mask_t, row.data(),
-                                b * seq_len * sizeof(float),
-                                seq_len * sizeof(float));
+    if (mask_t) {
+        std::vector<float> row(seq_len);
+        for (int b = 0; b < batch_size; b++) {
+            for (int j = 0; j < seq_len; j++)
+                row[j] = input.attention_mask[b][j] == 1 ? 0.0f : -INFINITY;
+            ggml_backend_tensor_set(mask_t, row.data(),
+                                    b * seq_len * sizeof(float),
+                                    seq_len * sizeof(float));
+        }
     }
 
     ggml_tensor* modality_t = ggml_graph_get_tensor(gf, "omni_modality_ids");
@@ -362,9 +443,13 @@ ggml_tensor* Encoder::build(ggml_context* ctx, int seq_len, int batch_size) {
     ggml_set_name(input_ids, "input_ids");
     ggml_set_input(input_ids);
 
-    ggml_tensor* attn_mask = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, seq_len, batch_size);
-    ggml_set_name(attn_mask, "attention_masks");
-    ggml_set_input(attn_mask);
+    // without padding the mask is all 0: the graph skips it
+    ggml_tensor* attn_mask = nullptr;
+    if (m_padded) {
+        attn_mask = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, seq_len, batch_size);
+        ggml_set_name(attn_mask, "attention_masks");
+        ggml_set_input(attn_mask);
+    }
 
     omni_deberta_ctx tmp_ctx;
     tmp_ctx.model = m_model;
@@ -376,6 +461,9 @@ ggml_tensor* Encoder::build(ggml_context* ctx, int seq_len, int batch_size) {
     tmp_ctx.n_mel_bins = m_numMelBins;
     tmp_ctx.n_audio_tokens = m_audioTokenIndex.size();
     tmp_ctx.relative_2d_layers = m_relative2dLayers;
+    tmp_ctx.c2p_first = m_c2pFirst;
+    tmp_ctx.c2p_rows = m_c2pRows;
+    tmp_ctx.cpu_gather = m_cpuGather;
 
     ggml_tensor* out = omni_deberta_build_graph_in_ctx(ctx, &tmp_ctx, input_ids, attn_mask, batch_size, seq_len);
     if (!out)

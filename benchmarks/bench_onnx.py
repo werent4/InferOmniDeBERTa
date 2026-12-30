@@ -21,8 +21,8 @@ seconds to load, the peak RSS while loading and while running minus the RSS befo
 so imports do not count), and the Pss the loaded model keeps (after the runs, minus the Pss before loading).
 `--no-arena` turns the CPU memory arena of ONNX Runtime off.
 With ONNX Runtime the preprocessing runs on one torch thread, as InferOmniDeBERTa's does.
-`--batch N` embeds N copies of the input in one call (ms, forward_ms: of the whole batch); `table --batch N` takes the
-runs of that batch size. `--dump file.npy` saves the embedding; `compare` prints the cosine of such files with a reference;
+`--batch N` embeds N copies of the input in one call (ms, forward_ms: of the whole batch; `table`: per input, a row per
+input and batch size). `--dump file.npy` saves the embedding; `compare` prints the cosine of such files with a reference;
 `accuracy <dir>` makes the tables of 1 - cosine against HF fp32 on the CPU from the dumps of a directory named
 `<device>.<engine>.<variant>.<input>.npy` (`cpu.omnideberta.q8_0.text_64.txt.npy`).
 `--variant int8-acc4`: the `_int8` graph (MatMulNBits, 8-bit weights by blocks of 32) with `accuracy_level` = 4, so
@@ -60,11 +60,16 @@ ONNX_VARIANTS = ["fp32", "fp16", "int8", "int8-acc4", "quantized"]
 ROWS = [("omnideberta", "fp32"), ("omnideberta", "fp16"), ("omnideberta", "q8_0")] + \
        [("onnxruntime", v + arena) for v in ONNX_VARIANTS for arena in ("", "-noarena")] + \
        [("hf-pytorch", "fp32")]
-ROW_NAMES = {"omnideberta": "**InferOmniDeBERTa**", "onnxruntime": "ONNX Runtime", "hf-pytorch": "HF transformers"}
+ROW_NAMES = {"omnideberta": "InferOmniDeBERTa", "onnxruntime": "ONNX Runtime", "hf-pytorch": "HF transformers"}
 VARIANT_NAMES = {"int8": "int8 weight-only", "int8-acc4": "int8 W8A8, accuracy_level 4",
                  "quantized": "int8 W8A8 SmoothQuant"}
 VARIANT_NAMES.update({f"{v}-noarena": f"{VARIANT_NAMES.get(v, v)}, no CPU arena" for v in ONNX_VARIANTS})
-# the rows of the tables without --all: the weights of InferOmniDeBERTa (fp32, fp16, q8_0), every ONNX graph of the
+# the columns of `table`, by precision: InferOmniDeBERTa next to the engines it is compared with
+PRECISIONS = [[("omnideberta", "fp32"), ("onnxruntime", "fp32"), ("onnxruntime", "fp32-noarena"), ("hf-pytorch", "fp32")],
+              [("omnideberta", "fp16"), ("onnxruntime", "fp16"), ("onnxruntime", "fp16-noarena")],
+              [("omnideberta", "q8_0")] + [("onnxruntime", v + arena) for v in ("int8", "int8-acc4", "quantized")
+                                           for arena in ("", "-noarena")]]
+# the rows of `accuracy`, and what `table` shows, without --all: the weights of InferOmniDeBERTa (fp32, fp16, q8_0), every ONNX graph of the
 # checkpoint (q8_0 against the three int8 ones: ggml multiplies the q8_0 weights by q8_0 activations on the CPU) and
 # HF transformers
 MAIN_ROWS = [("omnideberta", "fp32"), ("omnideberta", "fp16"), ("omnideberta", "q8_0")] + \
@@ -309,7 +314,14 @@ def run_onnx(args):
             options.intra_op_num_threads = args.threads
         options.inter_op_num_threads = 1
         options.enable_cpu_mem_arena = not args.no_arena
-        providers = ["CUDAExecutionProvider", "CPUExecutionProvider"] if args.device == "cuda" else ["CPUExecutionProvider"]
+        # the memory arenas grow by what is requested (kSameAsRequested), not by powers of two (the default), on the GPU
+        # and on the CPU, where only an allocator of the environment takes the setting
+        if not args.no_arena:
+            cpu = ort.OrtMemoryInfo("Cpu", ort.OrtAllocatorType.ORT_ARENA_ALLOCATOR, 0, ort.OrtMemType.DEFAULT)
+            ort.create_and_register_allocator(cpu, ort.OrtArenaCfg({"arena_extend_strategy": 1}))
+            options.add_session_config_entry("session.use_env_allocators", "1")
+        cuda = ("CUDAExecutionProvider", {"arena_extend_strategy": "kSameAsRequested"})
+        providers = [cuda, "CPUExecutionProvider"] if args.device == "cuda" else ["CPUExecutionProvider"]
         session = ort.InferenceSession(path, options, providers=providers)
         if args.device == "cuda" and "CUDAExecutionProvider" not in session.get_providers():
             raise SystemExit("ONNX Runtime has no CUDA provider (pip install onnxruntime-gpu)")
@@ -399,53 +411,48 @@ def run_gpu_memory(args):
 
 
 def run_table(args):
-    # the runs of one engine, variant and input (several rounds): the median of every number
+    # a row per input and batch size, a column per engine and weights; the runs of a cell (several rounds): the median of
+    # every number
     runs = {}
     for path in args.files:
         with open(path) as f:
             for line in f:
                 if line.startswith("{"):
                     r = json.loads(line)
-                    if r["device"] == args.device and r.get("batch", 1) == args.batch and r["engine"] not in args.exclude:
-                        runs.setdefault((r["engine"], r["variant"], r["input"]), []).append(r)
-    results = {}
-    for key, rounds in runs.items():
-        merged = dict(rounds[0])
-        for field, value in rounds[0].items():
-            if isinstance(value, (int, float)) and field not in ("threads", "batch"):
-                merged[field] = statistics.median(r[field] for r in rounds if field in r)
-        merged["rounds"] = len(rounds)
-        results[key] = merged
-    rows = ROWS if args.all else MAIN_ROWS
+                    if r["device"] == args.device and r["engine"] not in args.exclude:
+                        r["ms_per_input"] = r["ms"] / r.get("batch", 1)
+                        r["forward_ms_per_input"] = r["forward_ms"] / r.get("batch", 1)
+                        if "load_peak_mb" in r:
+                            r["peak_mb"] = max(r["load_peak_mb"], r["run_peak_mb"])
+                        runs.setdefault((r["engine"], r["variant"], r["input"], r.get("batch", 1)), []).append(r)
+    if not runs:
+        raise SystemExit(f"no runs on {args.device}")
+    # the configurations and the cells this device ran
+    shown = ROWS if args.all else MAIN_ROWS
+    columns = [c for group in PRECISIONS for c in group if c in shown and any(key[:2] == c for key in runs)]
+    batches = sorted({key[3] for key in runs})
+    rows = [(name, label if label[0].isalpha() else f"Text {label}", batch) for name, label in COLUMNS
+            for batch in batches if any(key[2:] == (name, batch) for key in runs)]
 
     def table(title, key, fmt):
         print(f"{title}\n")
-        print("| Engine | Weights | " + " | ".join(label for _, label in COLUMNS) + " |")
-        print("|---|---|" + "---|" * len(COLUMNS))
-        best = {}
-        for name, _ in COLUMNS:
-            values = [results[(e, v, name)][key] for e, v in rows if key in results.get((e, v, name), {})]
-            best[name] = min(values) if values else None
-        for engine, variant in rows:
-            if not any((engine, variant, name) in results for name, _ in COLUMNS):
-                continue  # a configuration this device did not run
+        print("| Input × batch | " + " | ".join(f"{ROW_NAMES[e]}<br>{VARIANT_NAMES.get(v, v)}" for e, v in columns) + " |")
+        print("|---|" + "---|" * len(columns))
+        for name, label, batch in rows:
             cells = []
-            for name, _ in COLUMNS:
-                r = results.get((engine, variant, name))
-                cell = "—" if r is None or key not in r else fmt.format(r[key])
-                cells.append(f"**{cell}**" if cell != "—" and r[key] == best[name] else cell)
-            print(f"| {ROW_NAMES[engine]} | {VARIANT_NAMES.get(variant, variant)} | " + " | ".join(cells) + " |")
+            for engine, variant in columns:
+                rounds = [r[key] for r in runs.get((engine, variant, name, batch), []) if key in r]
+                cells.append(fmt.format(statistics.median(rounds)) if rounds else "—")
+            print(f"| {label} × {batch} | " + " | ".join(cells) + " |")
         print()
 
-    for r in results.values():
-        if "load_peak_mb" in r:
-            r["peak_mb"] = max(r["load_peak_mb"], r["run_peak_mb"])
-    print(f"rounds per cell: {min(r['rounds'] for r in results.values())} to {max(r['rounds'] for r in results.values())}\n")
-    table(f"Milliseconds per input, whole call ({args.device})", "ms", "{:.1f}")
-    table(f"Milliseconds per input, forward pass of the graph only ({args.device})", "forward_ms", "{:.1f}")
+    counts = [len(rounds) for rounds in runs.values()]
+    print(f"rounds per cell: {min(counts)} to {max(counts)}\n")
+    table(f"Milliseconds per input, whole call ({args.device})", "ms_per_input", "{:.1f}")
+    table(f"Milliseconds per input, forward pass of the graph only ({args.device})", "forward_ms_per_input", "{:.1f}")
     table(f"RAM the loaded model keeps ({args.device}, MiB)", "steady_mb", "{:.0f}")
     table(f"Peak RAM, loading and running ({args.device}, MiB)", "peak_mb", "{:.0f}")
-    if any("vram_mb" in r for r in results.values()):
+    if any("vram_mb" in r for rounds in runs.values() for r in rounds):
         table(f"GPU memory of the process ({args.device}, MiB, CUDA context included)", "vram_mb", "{:.0f}")
 
 
@@ -512,7 +519,6 @@ compare_parser.add_argument("--reference", required=True, help="the reference em
 compare_parser.add_argument("runs", nargs="+", help="embeddings to compare (.npy)")
 table_parser = commands.add_parser("table")
 table_parser.add_argument("--device", default="cpu", help="the runs of this device")
-table_parser.add_argument("--batch", type=int, default=1, help="the runs of this batch size")
 table_parser.add_argument("--all", action="store_true", help="every variant: also the runs without the CPU arena")
 table_parser.add_argument("--exclude", nargs="*", default=[], help="engines to leave out (omnideberta, onnxruntime, hf-pytorch)")
 table_parser.add_argument("files", nargs="+", help="files with the JSON lines of the runs")
