@@ -200,16 +200,19 @@ pytest
 
 ## Benchmarks
 
-The embedding of one input with OmniDeBERTa-100M-A30M-Embedder against ONNX Runtime 1.32 with the `onnx/` graphs of
-the checkpoint, on a laptop (Intel Core i5-13420H, NVIDIA GeForce RTX 4050 Laptop). Milliseconds per input for the
-whole call (preprocessing included) and MiB, lower is better. The speed on the CPU, the tables with HF transformers and
-all the graphs of ONNX Runtime, all the inputs and the method, and how to run it: [benchmarks/](benchmarks/README.md).
-
-![GPU: peak RAM on the host on a text of 1024 tokens](assets/benchmarks/gpu-ram.svg)
-
-![GPU: milliseconds per input](assets/benchmarks/gpu-speed.svg)
+Embeddings with OmniDeBERTa-100M-A30M-Embedder against ONNX Runtime 1.32 with the `onnx/` graphs of the checkpoint, on a
+laptop (Intel Core i5-13420H, NVIDIA GeForce RTX 4050 Laptop), one input per call (× 1) and batches of 16 and 32 (× 16,
+× 32). Milliseconds per input for the whole call (preprocessing included) and MiB, lower is better. `int8` is the
+weight-only graph. The tables with HF transformers, the other inputs, batches and graphs, the method and how to run it:
+[benchmarks/](benchmarks/README.md).
 
 ![CPU: peak RAM on a text of 1024 tokens](assets/benchmarks/cpu-ram.svg)
+
+![CPU: milliseconds per input](assets/benchmarks/cpu-speed.svg)
+
+![GPU: memory on a text of 1024 tokens](assets/benchmarks/gpu-memory.svg)
+
+![GPU: milliseconds per input](assets/benchmarks/gpu-speed.svg)
 
 ## Known limitations
 
@@ -222,7 +225,8 @@ all the graphs of ONNX Runtime, all the inputs and the method, and how to run it
 - The tokenizer is the Rust one of Hugging Face `tokenizers` (through tokenizers-cpp), so a build from source needs
   Rust. A C++ tokenizer is planned.
 - A C API is planned.
-- On the CPU, q8_0 is still slower than the W8A8 SmoothQuant graph of ONNX Runtime on short texts.
+- On the CPU, q8_0 is still slower than the W8A8 SmoothQuant graph of ONNX Runtime on texts (on 1024 tokens only in
+  batches).
 
 ## Citation
 
